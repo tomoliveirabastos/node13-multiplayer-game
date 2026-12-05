@@ -2,11 +2,15 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>YEAP</title>
 </head>
 <style>
+    html,
     body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
         margin: 0;
         background-color: rgba(0, 0, 0, 0.9);
         font-family: Arial, sans-serif;
@@ -14,20 +18,21 @@
 
     #attack-button {
         position: fixed;
-        right: 20px;
-        bottom: 20px;
+        right: max(16px, env(safe-area-inset-right));
+        bottom: max(16px, env(safe-area-inset-bottom));
         z-index: 2;
-        padding: 14px 18px;
-        font-size: 16px;
+        min-height: 48px;
+        padding: 10px 14px;
+        font-size: clamp(14px, 2.5vw, 16px);
     }
 
     #platform-controls {
         position: fixed;
-        right: 20px;
-        bottom: 76px;
+        right: max(16px, env(safe-area-inset-right));
+        bottom: calc(76px + env(safe-area-inset-bottom));
         z-index: 2;
         display: flex;
-        gap: 6px;
+        gap: 8px;
     }
 
     #platform-controls[hidden] {
@@ -36,25 +41,32 @@
 
     #platform-controls button,
     #attack-button {
+        min-height: 48px;
+        color: white;
+        border: 1px solid rgba(255, 255, 255, 0.35);
+        border-radius: 8px;
+        background: rgba(28, 24, 32, 0.88);
+        font-weight: 600;
         touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
     }
 
     #platform-controls button {
-        padding: 10px 8px;
-        border: 0;
-        border-radius: 6px;
+        min-width: 48px;
+        padding: 8px;
         font-size: 13px;
     }
 
-    canvas {
-        position: absolute !important;
+    #game-canvas {
+        position: fixed !important;
         top: 0;
-        bottom: 0;
         left: 0;
-        right: 0;
-        margin: auto auto;
-        border-radius: 8px;
+        width: 100vw;
+        height: 100vh;
+        height: 100dvh;
         background-color: white;
+        touch-action: none;
     }
 
     #character-menu {
@@ -63,6 +75,8 @@
         z-index: 3;
         display: grid;
         place-items: center;
+        box-sizing: border-box;
+        overflow-y: auto;
         padding: 16px;
         color: white;
         background: #171717;
@@ -75,10 +89,13 @@
     .menu-panel {
         box-sizing: border-box;
         width: min(520px, 100%);
+        max-height: calc(100vh - 32px);
+        max-height: calc(100dvh - 32px);
         padding: 24px;
         border: 1px solid #444;
         border-radius: 12px;
         background: #242424;
+        overflow-y: auto;
     }
 
     .menu-panel h1 {
@@ -154,6 +171,53 @@
     #game-canvas {
         display: none;
     }
+
+    @media (hover: hover) and (pointer: fine) {
+        #platform-controls:not([hidden]) {
+            display: none;
+        }
+    }
+
+    @media (max-width: 480px) {
+        .menu-panel {
+            padding: 18px;
+        }
+
+        .character-options {
+            gap: 8px;
+        }
+
+        .character-choice {
+            padding: 10px 4px;
+            font-size: 14px;
+        }
+
+        .character-choice img {
+            width: clamp(48px, 16vw, 64px);
+            height: clamp(48px, 16vw, 64px);
+        }
+    }
+
+    @media (max-height: 560px) {
+        #character-menu {
+            place-items: start center;
+            padding: 8px;
+        }
+
+        .menu-panel {
+            max-height: calc(100vh - 16px);
+            max-height: calc(100dvh - 16px);
+            padding: 14px;
+        }
+
+        .menu-panel h1 {
+            margin-bottom: 12px;
+        }
+
+        .character-options {
+            margin-bottom: 12px;
+        }
+    }
 </style>
 
 <body>
@@ -185,12 +249,12 @@
             <button id="start-button" type="submit" disabled>Entrar no jogo</button>
         </form>
     </main>
-    <canvas id="game-canvas" height="400" width="300"></canvas>
+    <canvas id="game-canvas"></canvas>
     <button id="attack-button" hidden>Bola de fogo</button>
     <div id="platform-controls" hidden>
-        <button id="jump-button" type="button" style="display: none">Pular</button>
-        <button id="dodge-button" type="button" style="display: none">Esquivar</button>
-        <button id="defend-button" type="button" style="display: none">Defender</button>
+        <button id="jump-button" type="button">Pular</button>
+        <button id="dodge-button" type="button">Esquivar</button>
+        <button id="defend-button" type="button">Defender</button>
     </div>
     <script src="howler.core.js"></script>
     <script src="socket.io.js"></script>
@@ -217,49 +281,87 @@
             music[currentMusic].play();
         };
 
+        let viewportWidth = window.innerWidth;
+        let viewportHeight = window.innerHeight;
+        let cameraZoom = 1;
+        let viewWidth = viewportWidth;
+        let viewHeight = viewportHeight;
         let cam = {
             cx: 0,
             cy: 0,
-            left: () => { return cam.cx + (canvas.width * 0.50); },
-            right: () => { return cam.cx + (canvas.width * 0.50); },
-            top: () => { return cam.cy + (canvas.height * 0.50); },
-            bottom: () => { return cam.cy + (canvas.height * 0.50); }
+            left: () => { return cam.cx + (viewWidth * 0.50); },
+            right: () => { return cam.cx + (viewWidth * 0.50); },
+            top: () => { return cam.cy + (viewHeight * 0.50); },
+            bottom: () => { return cam.cy + (viewHeight * 0.50); }
+        };
+
+        let clampCamera = (offset, worldSize, viewportSize) => {
+            if (worldSize <= viewportSize) {
+                return (worldSize - viewportSize) / 2;
+            }
+            return Math.max(0, Math.min(offset, worldSize - viewportSize));
         };
 
         let camera = () => {
-            if (player.x < cam.left()) { cam.cx = player.x - (canvas.width * 0.50); }
-            if (player.x + player.size > cam.right()) { cam.cx = player.x + player.size - (canvas.width * 0.50); }
+            if (player.x < cam.left()) { cam.cx = player.x - (viewWidth * 0.50); }
+            if (player.x + player.size > cam.right()) { cam.cx = player.x + player.size - (viewWidth * 0.50); }
             if (gameMode === 'boss_run') {
                 cam.cy = bossRunScrollY;
             } else {
-                if (player.y < cam.top()) { cam.cy = player.y - (canvas.height * 0.50); }
+                if (player.y < cam.top()) { cam.cy = player.y - (viewHeight * 0.50); }
                 if (player.y + player.size > cam.bottom()) {
-                    cam.cy = player.y + player.size - (canvas.height * 0.50);
+                    cam.cy = player.y + player.size - (viewHeight * 0.50);
                 }
             }
 
             if (player.game_world) {
-                if (cam.cx < 0) { cam.cx = 0; }
-                if (cam.cx + canvas.width > player.game_world.max_width) { cam.cx = player.game_world.max_width - canvas.width; }
+                cam.cx = clampCamera(cam.cx, player.game_world.max_width, viewWidth);
                 if (player.game_world.max_height) {
-                    if (cam.cy < 0) { cam.cy = 0; }
-                    if (cam.cy + canvas.height > player.game_world.max_height) {
-                        cam.cy = player.game_world.max_height - canvas.height;
-                    }
+                    cam.cy = clampCamera(cam.cy, player.game_world.max_height, viewHeight);
                 }
             }
+            ctx.scale(cameraZoom, cameraZoom);
             ctx.translate(-cam.cx, -cam.cy);
         }
 
 
-        let joystick = new VirtualJoystick({ container: document.querySelector('canvas'), mouseSupport: true });
-        let canvas = document.querySelector('canvas');
+        let canvas = document.querySelector('#game-canvas');
         let ctx = canvas.getContext('2d');
+        let resizeCanvas = () => {
+            const viewport = window.visualViewport;
+            viewportWidth = Math.max(1, Math.round(viewport ? viewport.width : window.innerWidth));
+            viewportHeight = Math.max(1, Math.round(viewport ? viewport.height : window.innerHeight));
+            const isDesktop = window.matchMedia('(pointer: fine)').matches;
+            cameraZoom = isDesktop
+                ? Math.min(2, Math.max(1, Math.min(viewportWidth / 800, viewportHeight / 450)))
+                : 1;
+            viewWidth = viewportWidth / cameraZoom;
+            viewHeight = viewportHeight / cameraZoom;
+            const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = Math.round(viewportWidth * pixelRatio);
+            canvas.height = Math.round(viewportHeight * pixelRatio);
+            canvas.style.width = `${viewportWidth}px`;
+            canvas.style.height = `${viewportHeight}px`;
+            ctx.setTransform(
+                canvas.width / viewportWidth,
+                0,
+                0,
+                canvas.height / viewportHeight,
+                0,
+                0
+            );
+        };
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', resizeCanvas);
+        }
+        let joystick = new VirtualJoystick({ container: canvas, mouseSupport: true });
         let mundo = new Mundo();
         let loop = () => {
             if (!gameStarted) { return; }
             ctx.save();
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.clearRect(0, 0, viewportWidth, viewportHeight);
             map.request_near(player.y, socket);
             camera();
             mundo.run();

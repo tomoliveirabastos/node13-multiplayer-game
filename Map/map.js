@@ -2,7 +2,7 @@ class Map {
     constructor() {
         this.size = 40;
         this.width = 17;
-        this.chunkRows = 16;
+        this.chunkRows = 32;
         this.seed = 0x4d595df4;
     }
 
