@@ -3,6 +3,56 @@ class Map{
         this.no_tile = [];
         this.tile = [];
         this.size = 0;
+        this.width = 0;
+        this.chunkRows = 0;
+        this.chunks = {};
+        this.requestedChunks = new Set();
+    }
+    configure(config){
+        this.size = config.size;
+        this.width = config.width;
+        this.chunkRows = config.chunkRows;
+    }
+    set_chunk(chunk){
+        this.chunks[chunk.chunkY] = chunk;
+        this.requestedChunks.delete(chunk.chunkY);
+        this.update_tiles();
+    }
+    request_near(y, socket){
+        if (!this.chunkRows || !this.size) { return; }
+
+        let currentChunk = Math.floor(y / (this.size * this.chunkRows));
+        let minChunk = currentChunk - 1;
+        let maxChunk = currentChunk + 2;
+        let changed = false;
+
+        for (let chunkY of Object.keys(this.chunks).map(Number)) {
+            if (chunkY < minChunk || chunkY > maxChunk) {
+                delete this.chunks[chunkY];
+                changed = true;
+            }
+        }
+        for (let chunkY of this.requestedChunks) {
+            if (chunkY < minChunk || chunkY > maxChunk) {
+                this.requestedChunks.delete(chunkY);
+            }
+        }
+        if (changed) { this.update_tiles(); }
+
+        for (let chunkY = minChunk; chunkY <= maxChunk; chunkY++) {
+            if (!this.chunks[chunkY] && !this.requestedChunks.has(chunkY)) {
+                this.requestedChunks.add(chunkY);
+                socket.emit('map_chunk_request', chunkY);
+            }
+        }
+    }
+    update_tiles(){
+        this.tile = [];
+        this.no_tile = [];
+        for (let chunk of Object.values(this.chunks)) {
+            this.tile.push(...chunk.tile);
+            this.no_tile.push(...chunk.no_tile);
+        }
     }
     render(){
         let t = this.tile;

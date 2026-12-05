@@ -18,6 +18,7 @@ class Enemy {
         this.size = 20;
         this.direction = 'DOWN';
         this.speed = 0.5;
+        this.ownerId = null;
     }
 
     canMove(direction, tiles, tileSize, enemies = []) {
@@ -93,12 +94,31 @@ class Enemy {
         return nearestPlayer;
     }
 
-    respawn(map, players = {}, enemies = []) {
-        const availableTiles = map.get_no_tile().filter(tile =>
-            !(tile.x === this.x && tile.y === this.y) &&
-            !Object.values(players).some(player => overlaps(tile.x, tile.y, this.size, player)) &&
-            !enemies.some(enemy => enemy !== this && overlaps(tile.x, tile.y, this.size, enemy))
-        );
+    respawn(map, players = {}, enemies = [], nearPlayer) {
+        const centerX = nearPlayer ? nearPlayer.x + nearPlayer.size / 2 : this.x + this.size / 2;
+        const centerY = nearPlayer ? nearPlayer.y + nearPlayer.size / 2 : this.y + this.size / 2;
+        const centerRow = Math.floor(centerY / map.size);
+        const searchRows = Math.floor(map.chunkRows / 2);
+        const maxDistance = map.size * 8;
+        const minDistance = map.size * 2;
+        const availableTiles = map.get_no_tile(
+            centerRow - searchRows,
+            centerRow + searchRows + 1
+        ).filter(tile => {
+            if (nearPlayer) {
+                const distance = Math.hypot(
+                    tile.x + this.size / 2 - centerX,
+                    tile.y + this.size / 2 - centerY
+                );
+                if (distance < minDistance || distance > maxDistance) {
+                    return false;
+                }
+            }
+
+            return !(tile.x === this.x && tile.y === this.y) &&
+                !Object.values(players).some(player => overlaps(tile.x, tile.y, this.size, player)) &&
+                !enemies.some(enemy => enemy !== this && overlaps(tile.x, tile.y, this.size, enemy));
+        });
 
         if (availableTiles.length === 0) {
             throw new Error('Cannot respawn enemy: no unoccupied map tile is available.');
@@ -110,7 +130,8 @@ class Enemy {
     }
 
     move(map, players = {}, enemies = []) {
-        const tiles = map.get_tile();
+        const currentRow = Math.floor(this.y / map.size);
+        const tiles = map.get_tile(currentRow - 1, currentRow + 2);
         const nearbyPlayer = this.getNearbyPlayer(players, map.size * 5);
 
         if (nearbyPlayer) {

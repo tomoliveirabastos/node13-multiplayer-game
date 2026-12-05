@@ -59,8 +59,6 @@
             if (player.game_world) {
                 if (cam.cx < 0) { cam.cx = 0; }
                 if (cam.cx + canvas.width > player.game_world.max_width) { cam.cx = player.game_world.max_width - canvas.width; }
-                if (cam.cy < 0) { cam.cy = 0; }
-                if (cam.cy + canvas.height > player.game_world.max_height) { cam.cy = player.game_world.max_height - canvas.height; }
             }
             ctx.translate(-cam.cx, -cam.cy);
         }
@@ -73,6 +71,7 @@
         let loop = () => {
             ctx.save();
             ctx.clearRect(0, 0, canvas.width, canvas.height);
+            map.request_near(player.y, socket);
             camera();
             mundo.run();
             window.requestAnimationFrame(loop, canvas);

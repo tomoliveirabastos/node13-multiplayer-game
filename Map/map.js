@@ -1,78 +1,67 @@
-class Map{
-    constructor(){
+class Map {
+    constructor() {
         this.size = 40;
-        this.current = 0;
+        this.width = 17;
+        this.chunkRows = 16;
+        this.seed = 0x4d595df4;
     }
 
-    getMap(){
-        let map = {
-            0 : ()=>{
-                return [
-                    [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
-                    [1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,1],
-                    [1,1,1,1,0,0,0,0,0,0,1,1,1,0,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,1,0,1],
-                    [1,0,0,1,0,0,1,1,1,0,1,0,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,0,1],
-                    [1,0,1,1,0,0,0,0,1,0,1,0,1,0,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,1,0,1],
-                    [1,0,1,0,0,0,0,0,1,0,1,0,1,0,1,0,0,0,0,0,0,1,1,1,1,1,0,1,0,1,0,1],
-                    [1,0,1,0,0,1,0,0,1,1,1,0,1,0,1,0,1,0,0,0,0,0,0,0,0,1,0,1,0,1,0,1],
-                    [1,0,1,0,0,1,0,0,0,0,0,0,1,1,1,0,1,0,1,1,1,1,1,1,1,1,0,1,0,1,0,1],
-                    [1,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,1,0,1],
-                    [1,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,0,1,1,0,1,1,1,1,1,0,1,1,1,0,1],
-                    [1,0,0,1,0,1,1,1,1,0,1,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1],
-                    [1,0,0,1,0,0,0,0,0,0,1,0,0,0,1,1,1,1,1,0,0,1,0,1,1,1,0,1,0,0,0,1],
-                    [1,0,0,1,1,1,1,1,0,0,1,1,1,1,1,0,0,0,1,0,0,1,0,1,0,1,0,1,0,0,1,1],
-                    [1,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,1,0,0,1,1,1,0,1,0,1,0,0,0,1],
-                    [1,0,1,1,1,0,0,1,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,1,0,0,0,1,0,1],
-                    [1,0,1,0,1,1,0,0,0,1,1,1,1,0,0,1,0,0,0,0,1,1,1,1,1,1,0,0,0,1,0,1],
-                    [1,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,1,0,1],
-                    [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
-                ]
-            },
+    is_wall(column, row) {
+        if (column === 0 || column === this.width - 1) {
+            return true;
         }
-        return map;
-    }
 
-    get_game_world(){
-        let map = this.getMap()[this.current]();
-
-        return {
-            'max_height' : map.length * this.size,
-            'max_width' : map[0].length * this.size
+        if (column === Math.floor(this.width / 2)) {
+            return false;
         }
-        
+
+        let value = Math.imul(column + 1, 374761393) ^
+            Math.imul(row + 1, 668265263) ^
+            this.seed;
+        value = Math.imul(value ^ (value >>> 13), 1274126177);
+        return ((value ^ (value >>> 16)) >>> 0) % 100 < 18;
     }
 
-    get_tile(){
-        let n = [];
-        let m = this.getMap()[this.current]();
-        for(let i =0; i < m.length; i++){
-            for(let j = 0; j < m[i].length; j++){
-                if(m[i][j] === 1){
-                    n.push({
-                        y: i * this.size,
-                        x: j * this.size
-                    });
+    get_chunk(chunkY) {
+        const tile = [];
+        const no_tile = [];
+        const firstRow = chunkY * this.chunkRows;
+
+        for (let row = firstRow; row < firstRow + this.chunkRows; row++) {
+            for (let column = 0; column < this.width; column++) {
+                const position = { x: column * this.size, y: row * this.size };
+                if (this.is_wall(column, row)) {
+                    tile.push(position);
+                } else {
+                    no_tile.push(position);
                 }
             }
         }
-        return n;   
+
+        return { chunkY, tile, no_tile };
     }
 
-    get_no_tile(){
-        let n = [];
-        let m = this.getMap()[this.current]();
-        for(let i =0; i < m.length; i++){
-            for(let j = 0; j < m[i].length; j++){
-                if(m[i][j] === 0){
-                    n.push({
-                        y: i * this.size,
-                        x: j * this.size
-                    });
+    get_tiles(minRow, maxRow, walls) {
+        const tiles = [];
+
+        for (let row = minRow; row < maxRow; row++) {
+            for (let column = 0; column < this.width; column++) {
+                if (this.is_wall(column, row) === walls) {
+                    tiles.push({ x: column * this.size, y: row * this.size });
                 }
             }
         }
-        return n;   
+
+        return tiles;
+    }
+
+    get_tile(minRow, maxRow) {
+        return this.get_tiles(minRow, maxRow, true);
+    }
+
+    get_no_tile(minRow, maxRow) {
+        return this.get_tiles(minRow, maxRow, false);
     }
 }
-let map = new Map();
-module.exports = map;
+
+module.exports = new Map();

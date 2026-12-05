@@ -1,5 +1,5 @@
 let class_players = require('./Players/player');
-let class_food = require('./Players/food');
+let Food = require('./Players/food');
 let class_map = require('./Map/map');
 let Enemy = require('./Players/enemy');
 
@@ -10,53 +10,88 @@ const server = require('http').createServer(app);
 const io = require('socket.io')(server);
 const PORT = process.env.PORT || 3000;
 
-app.get("/teste_app", (req, res)=>{
-    res.json({"teste": PORT});
+app.get("/teste_app", (req, res) => {
+    res.json({ "teste": PORT });
 });
 
 app.use(express.static(path.join(__dirname, 'public')));
 app.set('views', path.join(__dirname, 'public'));
 app.engine('html', require('ejs').renderFile);
 app.set('view engine', 'html');
-app.use('/', (req, res) =>{ res.render('index.html'); });
+app.use('/', (req, res) => { res.render('index.html'); });
 
-let food_change_position = ()=>{
-    class_food.x = no_tile[ Math.floor(Math.random() * no_tile.length) ].x;
-    class_food.y = no_tile[ Math.floor(Math.random() * no_tile.length) ].y;
-    return class_food;
-}
+let enemies = [];
+let foods = [];
+let food_count = 10;
+let player_spawn = {
+    x: class_map.size * Math.floor(class_map.width / 2),
+    y: class_map.size,
+    size: 20,
+};
 
-let check_collide = (p)=>{
-    let distX = (p.x + p.size/2) - (class_food.x + class_food.size/2);
-    let distY = (p.y + p.size/2) - (class_food.y + class_food.size/2);
-    let c_size = (p.size + class_food.size)/2;
-    if(Math.abs(distX) < c_size && Math.abs(distY) < c_size){ 
-        p.score += 1;
-        return true; 
+let overlaps = (x, y, size, entity) =>
+    x < entity.x + entity.size &&
+    x + size > entity.x &&
+    y < entity.y + entity.size &&
+    y + size > entity.y;
+
+let set_food_position = (food, centerY) => {
+    let centerRow = Math.floor(centerY / class_map.size);
+    let positions = class_map.get_no_tile(
+        centerRow - class_map.chunkRows,
+        centerRow + class_map.chunkRows
+    );
+    let occupied = [
+        player_spawn,
+        ...Object.values(class_players.all_players),
+        ...enemies,
+        ...foods.filter(otherFood => otherFood !== food),
+    ];
+    let availablePositions = positions.filter(position =>
+        !(position.x === food.x && position.y === food.y) &&
+        !occupied.some(entity => overlaps(position.x, position.y, food.size, entity))
+    );
+
+    if (availablePositions.length === 0) {
+        throw new Error('Cannot place food: no unoccupied floor tile is available.');
     }
-    return false;
+
+    let position = availablePositions[Math.floor(Math.random() * availablePositions.length)];
+    food.x = position.x;
+    food.y = position.y;
 }
 
-let no_tile = class_map.get_no_tile();
-let tile = class_map.get_tile();
-let food = food_change_position();
-let enemy_spawn_positions = [
-    { x: class_map.size * 30, y: class_map.size },
-    { x: class_map.size, y: class_map.size * 16 },
-    { x: class_map.size * 30, y: class_map.size * 16 },
-    { x: class_map.size, y: class_map.size * 3 },
-];
-let enemies = enemy_spawn_positions.map(position => new Enemy(position.x, position.y));
+for (let id = 0; id < food_count; id++) {
+    let food = new Food(id);
+    set_food_position(food, player_spawn.y);
+    foods.push(food);
+}
 
-let check_collide_enemy = ()=>{
+let check_collide_foods = () => {
+    for (let player of Object.values(class_players.all_players)) {
+        for (let food of foods) {
+            if (overlaps(player.x, player.y, player.size, food)) {
+                player.score += 1;
+                set_food_position(food, player.y);
+                io.to(player.id).emit('my_score', player.score);
+                io.to(player.id).emit('beep');
+                io.emit('foods', foods);
+                io.emit('other_players', class_players.all_players);
+                break;
+            }
+        }
+    }
+}
+
+let check_collide_enemy = () => {
     for (let player of Object.values(class_players.all_players)) {
         for (let enemy of enemies) {
-            let distX = (player.x + player.size/2) - (enemy.x + enemy.size/2);
-            let distY = (player.y + player.size/2) - (enemy.y + enemy.size/2);
-            let c_size = (player.size + enemy.size)/2;
-            if(Math.abs(distX) < c_size && Math.abs(distY) < c_size){
+            let distX = (player.x + player.size / 2) - (enemy.x + enemy.size / 2);
+            let distY = (player.y + player.size / 2) - (enemy.y + enemy.size / 2);
+            let c_size = (player.size + enemy.size) / 2;
+            if (Math.abs(distX) < c_size && Math.abs(distY) < c_size) {
                 player.score = 0;
-                enemy.respawn(class_map, class_players.all_players, enemies);
+                enemy.respawn(class_map, class_players.all_players, enemies, player);
                 io.to(player.id).emit('player', player);
                 break;
             }
@@ -64,10 +99,43 @@ let check_collide_enemy = ()=>{
     }
 }
 
-io.on('connection', socket =>{
+let spawn_enemy_near_player = player => {
+    let enemy = new Enemy(player.x, player.y);
+    enemy.ownerId = player.id;
+    enemy.respawn(class_map, class_players.all_players, enemies, player);
+    return enemy;
+}
+
+let reconcile_enemies = () => {
+    let players = Object.values(class_players.all_players);
+    let maxDistance = class_map.size * class_map.chunkRows;
+
+    enemies = enemies.filter(enemy => {
+        let owner = class_players.all_players[enemy.ownerId];
+        if (!owner) {
+            return false;
+        }
+
+        let distance = Math.hypot(
+            enemy.x + enemy.size / 2 - (owner.x + owner.size / 2),
+            enemy.y + enemy.size / 2 - (owner.y + owner.size / 2)
+        );
+        return distance <= maxDistance;
+    });
+
+    for (let player of players) {
+        let ownedEnemies = enemies.filter(enemy => enemy.ownerId === player.id).length;
+        while (ownedEnemies < 2) {
+            enemies.push(spawn_enemy_near_player(player));
+            ownedEnemies++;
+        }
+    }
+}
+
+io.on('connection', socket => {
     let p = {
-        x: no_tile[0].x,
-        y: no_tile[0].y,
+        x: class_map.size * Math.floor(class_map.width / 2),
+        y: class_map.size,
         speed: 2.5,
         score: 0,
         name: '',
@@ -75,32 +143,42 @@ io.on('connection', socket =>{
         id: socket.id,
     };
     class_players.set_player(p);
+    reconcile_enemies();
 
     socket.emit('player', p);
-    socket.emit('food', food);
+    socket.emit('foods', foods);
     socket.emit('enemies', enemies);
-    socket.emit('map', { no_tile : no_tile, tile: tile, size: class_map.size});
-    socket.emit('game_world', class_map.get_game_world());
-    socket.on('disconnect', () =>{ class_players.remove_player(socket.id) });
-    socket.on('message', (e)=>{
+    socket.emit('map_config', {
+        size: class_map.size,
+        width: class_map.width,
+        chunkRows: class_map.chunkRows,
+    });
+    socket.on('map_chunk_request', chunkY => {
+        if (!Number.isSafeInteger(chunkY) || Math.abs(chunkY) > 10000000) {
+            console.warn('Ignored invalid map chunk request:', chunkY);
+            return;
+        }
+        socket.emit('map_chunk', class_map.get_chunk(chunkY));
+    });
+    socket.on('disconnect', () => {
+        class_players.remove_player(socket.id);
+        reconcile_enemies();
+        io.emit('enemies', enemies);
+    });
+    socket.on('message', (e) => {
         class_players.set_player(e);
         socket.broadcast.emit('other_players', class_players.all_players);
-        if(check_collide(e) === true){ 
-            food = food_change_position();
-            socket.emit('my_score', e.score);
-            socket.emit('beep');
-            socket.emit('food', food);
-            socket.broadcast.emit('food', food);
-        }
     });
 });
 
-setInterval(()=>{
+setInterval(() => {
+    reconcile_enemies();
     for (let enemy of enemies) {
         enemy.move(class_map, class_players.all_players, enemies);
     }
+    check_collide_foods();
     check_collide_enemy();
     io.emit('enemies', enemies);
-}, 1000/60);
+}, 1000 / 60);
 
 server.listen(PORT);

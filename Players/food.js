@@ -1,9 +1,10 @@
-class Food{
-    constructor(){
+class Food {
+    constructor(id) {
+        this.id = id;
         this.x = 0;
         this.y = 0;
-        this.size =20;
+        this.size = 20;
     }
 }
-let food = new Food();
-module.exports = food;
+
+module.exports = Food;
