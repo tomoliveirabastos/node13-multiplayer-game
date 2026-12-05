@@ -1,27 +1,33 @@
 class OtherPlayers{
     constructor(){
         this.all_players =  {};
+        this.images = {};
+        Object.keys(playerSpritePaths).forEach(character => {
+            const image = new Image();
+            image.src = playerSpritePaths[character];
+            this.images[character] = image;
+        });
     }
     render(){
         let e = this.all_players;
         let keys = Object.keys(e);
-        let img = new Image();
-        img.src = "sprite/hero_img.png";
         for(let i = 0; i< keys.length; i++){
             if(socket.id !== keys[i]){
+                const otherPlayer = e[keys[i]];
+                const img = this.images[otherPlayer.character] || this.images.img01;
                 if(e[keys[i]].count > 7){ e[keys[i]].count = 0;}
                 ctx.font = "15px Georgia";
-                ctx.fillText(`${e[keys[i]].name}`, e[keys[i]].x - 40, e[keys[i]].y - 20);
+                ctx.fillText(`${otherPlayer.name}`, otherPlayer.x - 40, otherPlayer.y - 20);
         
                 ctx.font = "15px Georgia";
-                ctx.fillText(`Score: ${e[keys[i]].score}`, e[keys[i]].x - 40, e[keys[i]].y - 5);
+                ctx.fillText(`Score: ${otherPlayer.score}`, otherPlayer.x - 40, otherPlayer.y - 5);
                 ctx.drawImage(
                     img,
-                    e[keys[i]].srcX * e[keys[i]].count, 
-                    e[keys[i]].srcY * e[keys[i]].position, 
+                    otherPlayer.srcX * otherPlayer.count, 
+                    otherPlayer.srcY * otherPlayer.position, 
                     img.width/8, 
                     img.height/4,
-                    e[keys[i]].x, e[keys[i]].y, 
+                    otherPlayer.x, otherPlayer.y, 
                     img.width/8,
                     img.height/4
                 );

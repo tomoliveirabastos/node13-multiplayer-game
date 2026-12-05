@@ -60,6 +60,71 @@ class Map {
         return { size: this.size, width: this.width, height, tile, no_tile };
     }
 
+    get_boss_run_course() {
+        const height = 60;
+        const anchorY = this.size * 5;
+        const viewportHeight = 400;
+        const playerStartY = (height - 5) * this.size;
+        const startY = (height - 2) * this.size;
+        const finishY = anchorY;
+        const tile = [];
+        const no_tile = [];
+        const enemies = [];
+        const obstacleGaps = {};
+
+        for (let row = 10; row < height - 9; row += 8) {
+            obstacleGaps[row] = Math.floor(Math.random() * (this.width - 5)) + 2;
+        }
+
+        for (let row = 0; row < height; row++) {
+            for (let column = 0; column < this.width; column++) {
+                const position = { x: column * this.size, y: row * this.size };
+                let isWall = row === 0 || row === height - 1 ||
+                    column === 0 || column === this.width - 1;
+
+                if (!isWall && obstacleGaps[row] !== undefined) {
+                    isWall = column !== obstacleGaps[row] && column !== obstacleGaps[row] + 1;
+                } else if (!isWall) {
+                    isWall = this.is_wall(column, row + 1000);
+                }
+                if (row === 5 || (row === height - 5 && column === Math.floor(this.width / 2))) {
+                    isWall = false;
+                }
+
+                if (isWall) {
+                    tile.push(position);
+                } else {
+                    no_tile.push(position);
+                }
+            }
+        }
+
+        for (let row = 12; row < height - 3; row += 8) {
+            const availableColumns = [];
+            for (let column = 1; column < this.width - 1; column++) {
+                if (!this.is_wall(column, row + 1000)) {
+                    availableColumns.push(column);
+                }
+            }
+            const column = availableColumns[Math.floor(Math.random() * availableColumns.length)];
+            enemies.push({ x: column * this.size, y: row * this.size, size: 20 });
+        }
+
+        return {
+            size: this.size,
+            width: this.width,
+            height,
+            viewportHeight,
+            playerStartY,
+            startY,
+            anchorY,
+            finishY,
+            tile,
+            no_tile,
+            enemies,
+        };
+    }
+
     get_tiles(minRow, maxRow, walls) {
         const tiles = [];
 

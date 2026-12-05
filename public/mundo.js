@@ -3,7 +3,33 @@ class Mundo{
     run(){
         map.render();
         player.render();
-        if (gameMode === 'boss') {
+        if (gameMode === 'boss_run') {
+            bossRunEnemies.forEach(enemy => enemy.render());
+            bossFireballs.forEach(fireball => {
+                ctx.beginPath();
+                ctx.fillStyle = '#ff6a00';
+                ctx.arc(
+                    fireball.x + fireball.size / 2,
+                    fireball.y + fireball.size / 2,
+                    fireball.size / 2,
+                    0,
+                    Math.PI * 2
+                );
+                ctx.fill();
+            });
+            ctx.fillStyle = '#2e8b57';
+            ctx.fillRect(
+                map.size,
+                bossRunFinishY,
+                map.width * map.size - map.size * 2,
+                4
+            );
+            ctx.fillStyle = 'black';
+            ctx.font = '16px Georgia';
+            ctx.fillText('Alcance a linha de chegada', cam.cx + 10, cam.cy + 24);
+            ctx.fillStyle = '#2e8b57';
+            ctx.fillText('CHEGADA', map.size + 8, bossRunFinishY - 6);
+        } else if (gameMode === 'boss') {
             bossMinions.forEach(minion => minion.render());
             if (boss) {
                 boss.render();

@@ -1,3 +1,9 @@
+const playerSpritePaths = {
+    img: 'sprite/img.png',
+    img01: 'sprite/img01.png',
+    hero_img: 'sprite/hero_img.png',
+};
+
 class Player{
     constructor(){
         this.x = 0;
@@ -12,12 +18,13 @@ class Player{
         this.srcY = 32;
         this.score = 0;
         this.name = '';
+        this.character = 'img01';
         this.game_world = null;
     }
     render(){
         this.check_collide();
         this.set_score();
-        this.img.src = "sprite/img01.png";
+        this.img.src = playerSpritePaths[this.character] || playerSpritePaths.img01;
         if(this.count > 7){ this.count = 0;}
         ctx.drawImage(
             this.img, this.srcX * this.count, this.srcY * this.position, this.img.width/8, this.img.height/4,

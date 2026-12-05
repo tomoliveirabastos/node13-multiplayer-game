@@ -23,6 +23,8 @@ socket.on('boss_start', (e)=>{
     gameMode = 'boss';
     bossStatus = 'fighting';
     boss = Object.assign(new Enemy(), e.boss);
+    bossRunEnemies = [];
+    bossRunFinishY = 0;
     bossMechanic = e.mechanic;
     bossLives = e.lives;
     bossFireballs = e.fireballs;
@@ -42,6 +44,44 @@ socket.on('boss_start', (e)=>{
     cam.cx = 0;
     cam.cy = 0;
     document.getElementById('attack-button').hidden = false;
+});
+socket.on('boss_run_start', (e)=>{
+    setMusic('boss');
+    gameMode = 'boss_run';
+    bossStatus = 'running';
+    boss = null;
+    bossLives = 0;
+    bossFireballs = [];
+    enemyFireballs = [];
+    bossMinions = [];
+    bossMechanic = 'run';
+    bossRunEnemies = e.enemies.map(enemy => Object.assign(new Enemy(), enemy));
+    bossRunFinishY = e.finishY;
+    bossRunScrollY = e.scrollY;
+    player.x = e.player.x;
+    player.y = e.player.y;
+    player.size = e.player.size;
+    player.score = e.player.score;
+    player.position = e.player.position;
+    map.set_boss_arena(e.map);
+    player.game_world = {
+        max_width: e.map.width * e.map.size,
+        max_height: e.map.height * e.map.size,
+    };
+    otherPlayers.all_players = {};
+    cam.cx = 0;
+    cam.cy = bossRunScrollY;
+    document.getElementById('attack-button').hidden = false;
+});
+socket.on('boss_run_state', (e)=>{
+    if (gameMode !== 'boss_run') { return; }
+    player.x = e.player.x;
+    player.y = e.player.y;
+    player.position = e.player.position;
+    bossRunEnemies = e.enemies.map(enemy => Object.assign(new Enemy(), enemy));
+    bossFireballs = e.fireballs;
+    bossRunFinishY = e.finishY;
+    bossRunScrollY = e.scrollY;
 });
 socket.on('boss_state', (e)=>{
     if (gameMode !== 'boss' || !boss) { return; }
@@ -72,6 +112,9 @@ socket.on('normal_stage', (e)=>{
     bossFireballs = [];
     enemyFireballs = [];
     bossMinions = [];
+    bossRunEnemies = [];
+    bossRunFinishY = 0;
+    bossRunScrollY = 0;
     bossMechanic = '';
     player.x = e.player.x;
     player.y = e.player.y;

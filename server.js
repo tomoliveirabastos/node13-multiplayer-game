@@ -24,7 +24,8 @@ let enemies = [];
 let foods = [];
 let food_count = 10;
 let boss_fights = {};
-let boss_mechanics = ['chase', 'summon', 'fireball'];
+let boss_mechanics = ['chase', 'summon', 'fireball', 'run'];
+const player_characters = ['img', 'img01', 'hero_img'];
 let player_spawn = {
     x: class_map.size * Math.floor(class_map.width / 2),
     y: class_map.size,
@@ -43,6 +44,9 @@ let overlaps = (x, y, size, entity) =>
     x + size > entity.x &&
     y < entity.y + entity.size &&
     y + size > entity.y;
+
+let overlaps_tiles = (x, y, size, tiles, tileSize) =>
+    tiles.some(tile => overlaps(x, y, size, { x: tile.x, y: tile.y, size: tileSize }));
 
 let set_food_position = (food, centerY) => {
     let centerRow = Math.floor(centerY / class_map.size);
@@ -111,10 +115,50 @@ let check_collide_enemy = () => {
     }
 }
 
+let enter_boss_run = player => {
+    const course = class_map.get_boss_run_course();
+    player.x = class_map.size * Math.floor(course.width / 2);
+    player.y = course.playerStartY;
+    player.position = 1;
+
+    const fight = {
+        mechanic: 'run',
+        course,
+        runEnemies: course.enemies,
+        scrollY: player.y - course.anchorY,
+        fireballs: [],
+        runSpeed: 0.45,
+        lastAttackAt: 0,
+        status: 'fighting',
+    };
+    boss_fights[player.id] = fight;
+
+    io.to(player.id).emit('boss_run_start', {
+        player: {
+            x: player.x,
+            y: player.y,
+            size: player.size,
+            score: player.score,
+            position: player.position,
+        },
+        map: course,
+        enemies: fight.runEnemies,
+        finishY: course.finishY,
+        scrollY: fight.scrollY,
+    });
+    io.emit('other_players', get_world_players());
+}
+
 let enter_boss_fight = player => {
+    // const mechanic = boss_mechanics[Math.floor(Math.random() * boss_mechanics.length)];
+    const mechanic = 'run'
+    if (mechanic === 'run') {
+        enter_boss_run(player);
+        return;
+    }
+
     const arena = class_map.get_boss_arena();
     const bossSize = 64;
-    const mechanic = boss_mechanics[Math.floor(Math.random() * boss_mechanics.length)];
 
     player.x = (arena.width * arena.size - player.size) / 2;
     player.y = (arena.height - 2) * arena.size;
@@ -283,10 +327,69 @@ let return_to_world = (player, score = 0) => {
     io.emit('other_players', get_world_players());
 }
 
+let update_boss_run = (playerId, player, fight) => {
+    const course = fight.course;
+    fight.scrollY = Math.max(0, fight.scrollY - fight.runSpeed);
+
+    if (player.y >= fight.scrollY + course.viewportHeight) {
+        return_to_world(player);
+        return;
+    }
+
+    const activeFireballs = [];
+    for (let fireball of fight.fireballs) {
+        fireball.x += fireball.vx;
+        fireball.y += fireball.vy;
+        if (fireball.x < course.size || fireball.y < course.finishY ||
+            fireball.x + fireball.size > course.width * course.size - course.size ||
+            fireball.y + fireball.size > course.height * course.size - course.size ||
+            overlaps_tiles(fireball.x, fireball.y, fireball.size, course.tile, course.size)) {
+            continue;
+        }
+
+        const enemyIndex = fight.runEnemies.findIndex(enemy =>
+            overlaps(fireball.x, fireball.y, fireball.size, enemy));
+        if (enemyIndex !== -1) {
+            fight.runEnemies.splice(enemyIndex, 1);
+        } else {
+            activeFireballs.push(fireball);
+        }
+    }
+    fight.fireballs = activeFireballs;
+
+    if (fight.runEnemies.some(enemy =>
+        overlaps(player.x, player.y, player.size, enemy))) {
+        return_to_world(player);
+        return;
+    }
+
+    if (player.y <= course.finishY) {
+        return_to_world(player, player.score + 10);
+        return;
+    }
+
+    io.to(playerId).emit('boss_run_state', {
+        player: {
+            x: player.x,
+            y: player.y,
+            position: player.position,
+        },
+        enemies: fight.runEnemies,
+        fireballs: fight.fireballs,
+        finishY: course.finishY,
+        scrollY: fight.scrollY,
+    });
+}
+
 let update_boss_fights = () => {
     for (let [playerId, fight] of Object.entries(boss_fights)) {
         const player = class_players.all_players[playerId];
         if (!player || fight.status !== 'fighting') {
+            continue;
+        }
+
+        if (fight.mechanic === 'run') {
+            update_boss_run(playerId, player, fight);
             continue;
         }
 
@@ -435,11 +538,14 @@ io.on('connection', socket => {
         speed: 2.5,
         score: 0,
         name: '',
+        character: 'img01',
         size: 20,
         id: socket.id,
+        position: 0,
+        count: 0,
+        srcX: 24,
+        srcY: 32,
     };
-    class_players.set_player(p);
-    reconcile_enemies();
 
     socket.emit('player', p);
     socket.emit('foods', foods);
@@ -448,6 +554,33 @@ io.on('connection', socket => {
         size: class_map.size,
         width: class_map.width,
         chunkRows: class_map.chunkRows,
+    });
+    socket.on('join_game', selection => {
+        if (class_players.all_players[socket.id]) {
+            socket.emit('joined_game', class_players.all_players[socket.id]);
+            return;
+        }
+
+        const name = selection && typeof selection.name === 'string'
+            ? selection.name.trim().slice(0, 20)
+            : '';
+        const character = selection && selection.character;
+        if (!name) {
+            socket.emit('join_error', 'Digite um nome para continuar.');
+            return;
+        }
+        if (!player_characters.includes(character)) {
+            socket.emit('join_error', 'Selecione um personagem válido.');
+            return;
+        }
+
+        p.name = name;
+        p.character = character;
+        class_players.set_player(p);
+        reconcile_enemies();
+        socket.emit('joined_game', p);
+        io.emit('other_players', get_world_players());
+        io.emit('enemies', enemies);
     });
     socket.on('map_chunk_request', chunkY => {
         if (!Number.isSafeInteger(chunkY) || Math.abs(chunkY) > 10000000) {
@@ -464,12 +597,38 @@ io.on('connection', socket => {
         io.emit('other_players', get_world_players());
     });
     socket.on('message', (e) => {
-        const fight = boss_fights[e.id];
+        if (!class_players.all_players[socket.id] || !e || typeof e !== 'object') {
+            return;
+        }
+        e.id = socket.id;
+        const fight = boss_fights[socket.id];
         if (fight) {
-            const arenaWidth = class_map.width * class_map.size;
-            const arenaHeight = 11 * class_map.size;
-            e.x = Math.max(class_map.size, Math.min(e.x, arenaWidth - class_map.size - e.size));
-            e.y = Math.max(class_map.size, Math.min(e.y, arenaHeight - class_map.size - e.size));
+            if (fight.mechanic === 'run') {
+                const currentPlayer = class_players.all_players[socket.id];
+                const course = fight.course;
+                let nextX = Math.max(course.size, Math.min(
+                    e.x,
+                    course.width * course.size - course.size - e.size
+                ));
+                let nextY = Math.max(course.finishY, Math.min(e.y, course.startY));
+                if (overlaps_tiles(nextX, currentPlayer.y, e.size, course.tile, course.size)) {
+                    nextX = currentPlayer.x;
+                }
+                if (overlaps_tiles(nextX, nextY, e.size, course.tile, course.size)) {
+                    nextY = currentPlayer.y;
+                }
+                e.x = nextX;
+                e.y = nextY;
+                delete e.runScreenY;
+                if (![0, 1, 2, 3].includes(e.position)) {
+                    e.position = currentPlayer.position;
+                }
+            } else {
+                const arenaWidth = class_map.width * class_map.size;
+                const arenaHeight = 11 * class_map.size;
+                e.x = Math.max(class_map.size, Math.min(e.x, arenaWidth - class_map.size - e.size));
+                e.y = Math.max(class_map.size, Math.min(e.y, arenaHeight - class_map.size - e.size));
+            }
         }
         class_players.set_player(e);
         socket.broadcast.emit('other_players', get_world_players());

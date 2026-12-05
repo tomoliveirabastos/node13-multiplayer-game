@@ -7,7 +7,9 @@
 </head>
 <style>
     body {
-        background-color: rgba(0, 0, 0, 0.9)
+        margin: 0;
+        background-color: rgba(0, 0, 0, 0.9);
+        font-family: Arial, sans-serif;
     }
 
     #attack-button {
@@ -29,10 +31,136 @@
         border-radius: 8px;
         background-color: white;
     }
+
+    #character-menu {
+        position: fixed;
+        inset: 0;
+        z-index: 3;
+        display: grid;
+        place-items: center;
+        padding: 16px;
+        color: white;
+        background: #171717;
+    }
+
+    #character-menu[hidden] {
+        display: none;
+    }
+
+    .menu-panel {
+        box-sizing: border-box;
+        width: min(520px, 100%);
+        padding: 24px;
+        border: 1px solid #444;
+        border-radius: 12px;
+        background: #242424;
+    }
+
+    .menu-panel h1 {
+        margin: 0 0 20px;
+        text-align: center;
+    }
+
+    #player-name {
+        box-sizing: border-box;
+        width: 100%;
+        margin: 8px 0 20px;
+        padding: 12px;
+        border: 1px solid #666;
+        border-radius: 6px;
+        font-size: 16px;
+    }
+
+    .character-options {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+        margin: 10px 0 20px;
+        padding: 0;
+        border: 0;
+    }
+
+    .character-choice {
+        display: grid;
+        justify-items: center;
+        gap: 8px;
+        padding: 12px 6px;
+        border: 1px solid #555;
+        border-radius: 8px;
+        cursor: pointer;
+    }
+
+    .character-choice input:checked + img {
+        outline: 2px solid #66d17a;
+        outline-offset: 3px;
+    }
+
+    .character-choice input {
+        position: absolute;
+        opacity: 0;
+    }
+
+    .character-choice img {
+        width: 72px;
+        height: 72px;
+        object-fit: contain;
+    }
+
+    #start-button {
+        width: 100%;
+        padding: 12px;
+        border: 0;
+        border-radius: 6px;
+        background: #66d17a;
+        font-size: 16px;
+        font-weight: bold;
+        cursor: pointer;
+    }
+
+    #start-button:disabled {
+        cursor: not-allowed;
+        opacity: 0.5;
+    }
+
+    #menu-error {
+        color: #ff8a80;
+    }
+
+    #game-canvas {
+        display: none;
+    }
 </style>
 
 <body>
-    <canvas height="400" width="300"></canvas>
+    <main id="character-menu">
+        <form id="character-form" class="menu-panel">
+            <h1>Escolha seu personagem</h1>
+            <label for="player-name">Nome do personagem</label>
+            <input id="player-name" name="player-name" type="text" maxlength="20"
+                autocomplete="nickname" required>
+            <fieldset class="character-options">
+                <legend>Personagem</legend>
+                <label class="character-choice">
+                    <input type="radio" name="character" value="img" checked>
+                    <img src="sprite/img.png" alt="">
+                    <span>Personagem 1</span>
+                </label>
+                <label class="character-choice">
+                    <input type="radio" name="character" value="img01">
+                    <img src="sprite/img01.png" alt="">
+                    <span>Personagem 2</span>
+                </label>
+                <label class="character-choice">
+                    <input type="radio" name="character" value="hero_img">
+                    <img src="sprite/hero_img.png" alt="">
+                    <span>Personagem 3</span>
+                </label>
+            </fieldset>
+            <p id="menu-error" role="alert" hidden></p>
+            <button id="start-button" type="submit" disabled>Entrar no jogo</button>
+        </form>
+    </main>
+    <canvas id="game-canvas" height="400" width="300"></canvas>
     <button id="attack-button" hidden>Bola de fogo</button>
     <script src="howler.core.js"></script>
     <script src="socket.io.js"></script>
@@ -51,7 +179,7 @@
             boss: new Howl({ src: ['song/song004.mp3'], loop: true }),
         };
         let currentMusic = 'world';
-        music.world.play();
+        let gameStarted = false;
         let setMusic = mode => {
             if (currentMusic === mode) { return; }
             music[currentMusic].stop();
@@ -71,8 +199,14 @@
         let camera = () => {
             if (player.x < cam.left()) { cam.cx = player.x - (canvas.width * 0.50); }
             if (player.x + player.size > cam.right()) { cam.cx = player.x + player.size - (canvas.width * 0.50); }
-            if (player.y < cam.top()) { cam.cy = player.y - (canvas.height * 0.50); }
-            if (player.y + player.size > cam.bottom()) { cam.cy = player.y + player.size - (canvas.height * 0.50); }
+            if (gameMode === 'boss_run') {
+                cam.cy = bossRunScrollY;
+            } else {
+                if (player.y < cam.top()) { cam.cy = player.y - (canvas.height * 0.50); }
+                if (player.y + player.size > cam.bottom()) {
+                    cam.cy = player.y + player.size - (canvas.height * 0.50);
+                }
+            }
 
             if (player.game_world) {
                 if (cam.cx < 0) { cam.cx = 0; }
@@ -93,6 +227,7 @@
         let ctx = canvas.getContext('2d');
         let mundo = new Mundo();
         let loop = () => {
+            if (!gameStarted) { return; }
             ctx.save();
             ctx.clearRect(0, 0, canvas.width, canvas.height);
             map.request_near(player.y, socket);
@@ -101,19 +236,62 @@
             window.requestAnimationFrame(loop, canvas);
             ctx.restore();
         }
-        let p = prompt("Digite seu nick");
-        if (p) { player.name = p; }
         let attackButton = document.querySelector('#attack-button');
         attackButton.addEventListener('click', () => {
-            if (gameMode === 'boss') { socket.emit('fireball'); }
+            if (gameStarted && (gameMode === 'boss' || gameMode === 'boss_run')) {
+                socket.emit('fireball');
+            }
         });
         window.addEventListener('keydown', event => {
-            if (event.code === 'Space' && gameMode === 'boss') {
+            if (gameStarted && event.code === 'Space' &&
+                (gameMode === 'boss' || gameMode === 'boss_run')) {
                 event.preventDefault();
                 if (!event.repeat) { socket.emit('fireball'); }
             }
         });
-        loop();
+        const characterMenu = document.querySelector('#character-menu');
+        const characterForm = document.querySelector('#character-form');
+        const playerNameInput = document.querySelector('#player-name');
+        const startButton = document.querySelector('#start-button');
+        const menuError = document.querySelector('#menu-error');
+        const updateStartButton = () => {
+            startButton.disabled = !socket.connected || !playerNameInput.value.trim();
+        };
+        socket.on('connect', updateStartButton);
+        socket.on('disconnect', updateStartButton);
+        socket.on('joined_game', selectedPlayer => {
+            player.name = selectedPlayer.name;
+            player.character = selectedPlayer.character;
+            characterMenu.hidden = true;
+            canvas.style.display = 'block';
+            gameStarted = true;
+            music.world.play();
+            loop();
+        });
+        socket.on('join_error', message => {
+            menuError.textContent = message;
+            menuError.hidden = false;
+            updateStartButton();
+        });
+        playerNameInput.addEventListener('input', () => {
+            menuError.hidden = true;
+            updateStartButton();
+        });
+        characterForm.addEventListener('submit', event => {
+            event.preventDefault();
+            const name = playerNameInput.value.trim();
+            const selectedCharacter = characterForm.querySelector('input[name="character"]:checked');
+            if (!name || !selectedCharacter || !socket.connected) {
+                updateStartButton();
+                return;
+            }
+            startButton.disabled = true;
+            socket.emit('join_game', {
+                name,
+                character: selectedCharacter.value,
+            });
+        });
+        updateStartButton();
         let keyboard = {
             'ArrowUp': (player) => {
                 player.y -= player.speed;
@@ -140,11 +318,16 @@
                 return player;
             }
         };
+        let movePlayer = direction => {
+            if (!gameStarted) { return; }
+            const movedPlayer = keyboard[direction](player);
+            socket.emit('message', movedPlayer);
+        };
         setInterval(() => {
-            + (joystick.right() ? socket.emit('message', keyboard['ArrowRight'](player)) : '')
-                + (joystick.up() ? socket.emit('message', keyboard['ArrowUp'](player)) : '')
-                + (joystick.left() ? socket.emit('message', keyboard['ArrowLeft'](player)) : '')
-                + (joystick.down() ? socket.emit('message', keyboard['ArrowDown'](player)) : '');
+            if (joystick.right()) { movePlayer('ArrowRight'); }
+            if (joystick.up()) { movePlayer('ArrowUp'); }
+            if (joystick.left()) { movePlayer('ArrowLeft'); }
+            if (joystick.down()) { movePlayer('ArrowDown'); }
         }, 1 / 25 * 1000);
 
     </script>
