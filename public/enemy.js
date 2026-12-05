@@ -11,4 +11,4 @@ class Enemy{
         ctx.drawImage(img,this.x, this.y, this.size, this.size)
     }
 }
-let enemy = new Enemy();
+let enemies = [];

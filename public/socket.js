@@ -25,8 +25,6 @@ socket.on('beep', (e)=>{
 });
 socket.on('my_score', (e)=>{ player.score = e; });
 socket.on('game_world', (e) => {player.game_world = e});
-socket.on('enemy', (e)=>{
-    enemy.x = e.x;
-    enemy.y = e.y;
-    enemy.size = e.size;
+socket.on('enemies', (e)=>{
+    enemies = e.map(({ x, y, size }) => Object.assign(new Enemy(), { x, y, size }));
 });

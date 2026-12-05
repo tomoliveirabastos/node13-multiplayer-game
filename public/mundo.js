@@ -4,7 +4,7 @@ class Mundo{
         map.render();
         food.render();
         player.render();
-        enemy.render();
+        enemies.forEach(enemy => enemy.render());
         otherPlayers.render();
     }
 

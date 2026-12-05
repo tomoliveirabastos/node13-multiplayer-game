@@ -1,51 +1,130 @@
-class Enemy{
-    constructor(){
-        this.x = 40;
-        this.y = 40;
+const directions = {
+    LEFT: { x: -1, y: 0 },
+    RIGHT: { x: 1, y: 0 },
+    UP: { x: 0, y: -1 },
+    DOWN: { x: 0, y: 1 },
+};
+
+const overlaps = (x, y, size, entity) =>
+    x < entity.x + entity.size &&
+    x + size > entity.x &&
+    y < entity.y + entity.size &&
+    y + size > entity.y;
+
+class Enemy {
+    constructor(x, y) {
+        this.x = x;
+        this.y = y;
         this.size = 20;
         this.direction = 'DOWN';
         this.speed = 0.5;
-        this.count = 0;
-        this.validPUSH = ['DOWN'];
     }
 
-    move(map, size){
+    canMove(direction, tiles, tileSize, enemies = []) {
+        const vector = directions[direction];
+        const nextX = this.x + vector.x * this.speed;
+        const nextY = this.y + vector.y * this.speed;
 
-        let tile = map.get_tile();
-        for(let i = 0; i < tile.length; i++){
-            let distX = (this.x + this.size/2) - (tile[i].x + map.size/2);
-            let distY = (this.y + this.size/2) - (tile[i].y + map.size/2);
-            let c_size = (this.size + map.size)/2;
-            if(Math.abs(distX) < c_size && Math.abs(distY) < c_size){ 
-                let overX = c_size - Math.abs(distX);
-                let overY = c_size - Math.abs(distY);
-                let val = ['RIGHT', 'DOWN', 'UP', 'LEFT'];
-                this.validPUSH.push(val[Math.floor(Math.random() * val. length)]);
-                this.direction = this.validPUSH[Math.floor(Math.random() * this.validPUSH.length)];
-                if(overX > overY){
-                    this.y = distY > 0 ? 
-                    this.y + overY: 
-                    this.y - overY; 
-                }
-                
-                if(overY > overX){
-                    this.x = distX > 0 ? 
-                    this.x + overX : 
-                    this.x - overX;
-                }
+        const hitsWall = tiles.some(tile =>
+            nextX < tile.x + tileSize &&
+            nextX + this.size > tile.x &&
+            nextY < tile.y + tileSize &&
+            nextY + this.size > tile.y
+        );
+        const hitsEnemy = enemies.some(enemy =>
+            enemy !== this &&
+            nextX < enemy.x + enemy.size &&
+            nextX + this.size > enemy.x &&
+            nextY < enemy.y + enemy.size &&
+            nextY + this.size > enemy.y
+        );
+
+        return !hitsWall && !hitsEnemy;
+    }
+
+    chooseDirection(tiles, tileSize, players, enemies = []) {
+        const possibleDirections = Object.keys(directions).filter(direction =>
+            this.canMove(direction, tiles, tileSize, enemies)
+        );
+
+        if (possibleDirections.length === 0) {
+            return;
+        }
+
+        const targets = Object.values(players);
+        if (targets.length === 0) {
+            this.direction = possibleDirections[Math.floor(Math.random() * possibleDirections.length)];
+            return;
+        }
+
+        const scoredDirections = possibleDirections.map(direction => {
+            const vector = directions[direction];
+            const nextX = this.x + vector.x * this.speed + this.size / 2;
+            const nextY = this.y + vector.y * this.speed + this.size / 2;
+            const distance = Math.min(...targets.map(player =>
+                Math.hypot(nextX - (player.x + player.size / 2), nextY - (player.y + player.size / 2))
+            ));
+
+            return { direction, distance };
+        });
+        const bestDistance = Math.min(...scoredDirections.map(option => option.distance));
+        const bestDirections = scoredDirections
+            .filter(option => option.distance === bestDistance)
+            .map(option => option.direction);
+        this.direction = bestDirections[Math.floor(Math.random() * bestDirections.length)];
+    }
+
+    getNearbyPlayer(players, detectionRadius) {
+        let nearestPlayer;
+        let nearestDistance = detectionRadius;
+
+        for (const player of Object.values(players)) {
+            const distance = Math.hypot(
+                this.x + this.size / 2 - (player.x + player.size / 2),
+                this.y + this.size / 2 - (player.y + player.size / 2)
+            );
+
+            if (distance <= nearestDistance) {
+                nearestDistance = distance;
+                nearestPlayer = player;
             }
         }
-        this.key_move()[this.direction]();
+
+        return nearestPlayer;
     }
-    key_move(){
-        let k = {
-            'LEFT':()=>{ this.x -= this.speed; },
-            'RIGHT':()=>{ this.x += this.speed; },
-            'UP':()=>{ this.y -= this.speed;},
-            'DOWN':()=>{this.y += this.speed;}
+
+    respawn(map, players = {}, enemies = []) {
+        const availableTiles = map.get_no_tile().filter(tile =>
+            !(tile.x === this.x && tile.y === this.y) &&
+            !Object.values(players).some(player => overlaps(tile.x, tile.y, this.size, player)) &&
+            !enemies.some(enemy => enemy !== this && overlaps(tile.x, tile.y, this.size, enemy))
+        );
+
+        if (availableTiles.length === 0) {
+            throw new Error('Cannot respawn enemy: no unoccupied map tile is available.');
         }
-        return k;
+
+        const position = availableTiles[Math.floor(Math.random() * availableTiles.length)];
+        this.x = position.x;
+        this.y = position.y;
+    }
+
+    move(map, players = {}, enemies = []) {
+        const tiles = map.get_tile();
+        const nearbyPlayer = this.getNearbyPlayer(players, map.size * 5);
+
+        if (nearbyPlayer) {
+            this.chooseDirection(tiles, map.size, { target: nearbyPlayer }, enemies);
+        } else if (!this.canMove(this.direction, tiles, map.size, enemies)) {
+            this.chooseDirection(tiles, map.size, {}, enemies);
+        }
+
+        if (this.canMove(this.direction, tiles, map.size, enemies)) {
+            const vector = directions[this.direction];
+            this.x += vector.x * this.speed;
+            this.y += vector.y * this.speed;
+        }
     }
 }
-let enemy = new Enemy();
-module.exports = enemy;
+
+module.exports = Enemy;

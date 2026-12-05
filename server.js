@@ -1,7 +1,7 @@
 let class_players = require('./Players/player');
 let class_food = require('./Players/food');
 let class_map = require('./Map/map');
-let class_enemy = require('./Players/enemy');
+let Enemy = require('./Players/enemy');
 
 const express = require('express');
 const path = require('path');
@@ -40,48 +40,50 @@ let check_collide = (p)=>{
 let no_tile = class_map.get_no_tile();
 let tile = class_map.get_tile();
 let food = food_change_position();
-let enemy = class_enemy;
+let enemy_spawn_positions = [
+    { x: class_map.size * 30, y: class_map.size },
+    { x: class_map.size, y: class_map.size * 16 },
+    { x: class_map.size * 30, y: class_map.size * 16 },
+    { x: class_map.size, y: class_map.size * 3 },
+];
+let enemies = enemy_spawn_positions.map(position => new Enemy(position.x, position.y));
 
-let p = {
-    x: no_tile[0].x, 
-    y: no_tile[0].y,
-    speed: 2.5,
-    score: 0,
-    name: '',
-    size: 20,
-};
-
-
-io.on('connection', socket =>{
-    
-    p.id = socket.id;
-    class_players.set_player(p);
-    let check_collide_enemy = (id)=>{
-        let p = class_players.all_players;
-        let a = p[id];
-        let b = class_enemy;
-        let distX = (a.x + a.size/2) - (b.x + b.size/2);
-        let distY = (a.y + a.size/2) - (b.y + b.size/2);
-        let c_size = (a.size + b.size)/2;
-        if(Math.abs(distX) < c_size && Math.abs(distY) < c_size){
-            class_players.all_players[id].score = 0;
-            socket.emit('player', class_players.all_players[id]);
+let check_collide_enemy = ()=>{
+    for (let player of Object.values(class_players.all_players)) {
+        for (let enemy of enemies) {
+            let distX = (player.x + player.size/2) - (enemy.x + enemy.size/2);
+            let distY = (player.y + player.size/2) - (enemy.y + enemy.size/2);
+            let c_size = (player.size + enemy.size)/2;
+            if(Math.abs(distX) < c_size && Math.abs(distY) < c_size){
+                player.score = 0;
+                enemy.respawn(class_map, class_players.all_players, enemies);
+                io.to(player.id).emit('player', player);
+                break;
+            }
         }
     }
+}
 
-    setInterval(()=>{
-        enemy.move(class_map, class_map.size);
-        socket.broadcast.emit('enemy', enemy);
-    }, 1000/60);
+io.on('connection', socket =>{
+    let p = {
+        x: no_tile[0].x,
+        y: no_tile[0].y,
+        speed: 2.5,
+        score: 0,
+        name: '',
+        size: 20,
+        id: socket.id,
+    };
+    class_players.set_player(p);
 
     socket.emit('player', p);
     socket.emit('food', food);
+    socket.emit('enemies', enemies);
     socket.emit('map', { no_tile : no_tile, tile: tile, size: class_map.size});
     socket.emit('game_world', class_map.get_game_world());
     socket.on('disconnect', () =>{ class_players.remove_player(socket.id) });
     socket.on('message', (e)=>{
         class_players.set_player(e);
-        check_collide_enemy(e.id);
         socket.broadcast.emit('other_players', class_players.all_players);
         if(check_collide(e) === true){ 
             food = food_change_position();
@@ -92,4 +94,13 @@ io.on('connection', socket =>{
         }
     });
 });
+
+setInterval(()=>{
+    for (let enemy of enemies) {
+        enemy.move(class_map, class_players.all_players, enemies);
+    }
+    check_collide_enemy();
+    io.emit('enemies', enemies);
+}, 1000/60);
+
 server.listen(PORT);
