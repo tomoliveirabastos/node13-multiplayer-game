@@ -12,8 +12,20 @@ class Map{
         this.size = config.size;
         this.width = config.width;
         this.chunkRows = config.chunkRows;
+        this.height = null;
+        this.chunks = {};
+        this.requestedChunks.clear();
+        this.tile = [];
+        this.no_tile = [];
+    }
+    set_boss_arena(arena){
+        this.configure({ size: arena.size, width: arena.width, chunkRows: 0 });
+        this.height = arena.height;
+        this.tile = arena.tile;
+        this.no_tile = arena.no_tile;
     }
     set_chunk(chunk){
+        if (!this.chunkRows || !this.requestedChunks.has(chunk.chunkY)) { return; }
         this.chunks[chunk.chunkY] = chunk;
         this.requestedChunks.delete(chunk.chunkY);
         this.update_tiles();

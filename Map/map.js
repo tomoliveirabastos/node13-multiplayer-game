@@ -41,6 +41,25 @@ class Map {
         return { chunkY, tile, no_tile };
     }
 
+    get_boss_arena() {
+        const height = 11;
+        const tile = [];
+        const no_tile = [];
+
+        for (let row = 0; row < height; row++) {
+            for (let column = 0; column < this.width; column++) {
+                const position = { x: column * this.size, y: row * this.size };
+                if (row === 0 || row === height - 1 || column === 0 || column === this.width - 1) {
+                    tile.push(position);
+                } else {
+                    no_tile.push(position);
+                }
+            }
+        }
+
+        return { size: this.size, width: this.width, height, tile, no_tile };
+    }
+
     get_tiles(minRow, maxRow, walls) {
         const tiles = [];
 

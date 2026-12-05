@@ -100,7 +100,7 @@ class Enemy {
         const centerRow = Math.floor(centerY / map.size);
         const searchRows = Math.floor(map.chunkRows / 2);
         const maxDistance = map.size * 8;
-        const minDistance = map.size * 2;
+        const minDistance = nearPlayer ? map.size * 2 : 0;
         const availableTiles = map.get_no_tile(
             centerRow - searchRows,
             centerRow + searchRows + 1

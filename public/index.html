@@ -10,6 +10,15 @@
         background-color: rgba(0, 0, 0, 0.9)
     }
 
+    #attack-button {
+        position: fixed;
+        right: 20px;
+        bottom: 20px;
+        z-index: 2;
+        padding: 14px 18px;
+        font-size: 16px;
+    }
+
     canvas {
         position: absolute !important;
         top: 0;
@@ -24,6 +33,7 @@
 
 <body>
     <canvas height="400" width="300"></canvas>
+    <button id="attack-button" hidden>Bola de fogo</button>
     <script src="howler.core.js"></script>
     <script src="socket.io.js"></script>
     <script src="map.js"></script>
@@ -59,6 +69,12 @@
             if (player.game_world) {
                 if (cam.cx < 0) { cam.cx = 0; }
                 if (cam.cx + canvas.width > player.game_world.max_width) { cam.cx = player.game_world.max_width - canvas.width; }
+                if (player.game_world.max_height) {
+                    if (cam.cy < 0) { cam.cy = 0; }
+                    if (cam.cy + canvas.height > player.game_world.max_height) {
+                        cam.cy = player.game_world.max_height - canvas.height;
+                    }
+                }
             }
             ctx.translate(-cam.cx, -cam.cy);
         }
@@ -79,6 +95,16 @@
         }
         let p = prompt("Digite seu nick");
         if (p) { player.name = p; }
+        let attackButton = document.querySelector('#attack-button');
+        attackButton.addEventListener('click', () => {
+            if (gameMode === 'boss') { socket.emit('fireball'); }
+        });
+        window.addEventListener('keydown', event => {
+            if (event.code === 'Space' && gameMode === 'boss') {
+                event.preventDefault();
+                if (!event.repeat) { socket.emit('fireball'); }
+            }
+        });
         loop();
         let keyboard = {
             'ArrowUp': (player) => {

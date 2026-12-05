@@ -12,3 +12,8 @@ class Enemy{
     }
 }
 let enemies = [];
+let boss = null;
+let bossLives = 0;
+let bossFireballs = [];
+let bossStatus = '';
+let gameMode = 'world';
