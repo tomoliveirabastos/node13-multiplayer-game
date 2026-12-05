@@ -21,6 +21,31 @@
         font-size: 16px;
     }
 
+    #platform-controls {
+        position: fixed;
+        right: 20px;
+        bottom: 76px;
+        z-index: 2;
+        display: flex;
+        gap: 6px;
+    }
+
+    #platform-controls[hidden] {
+        display: none;
+    }
+
+    #platform-controls button,
+    #attack-button {
+        touch-action: none;
+    }
+
+    #platform-controls button {
+        padding: 10px 8px;
+        border: 0;
+        border-radius: 6px;
+        font-size: 13px;
+    }
+
     canvas {
         position: absolute !important;
         top: 0;
@@ -142,17 +167,17 @@
                 <legend>Personagem</legend>
                 <label class="character-choice">
                     <input type="radio" name="character" value="img" checked>
-                    <img src="sprite/img.png" alt="">
+                    <img src="sprite/img_anime.png" alt="">
                     <span>Personagem 1</span>
                 </label>
                 <label class="character-choice">
                     <input type="radio" name="character" value="img01">
-                    <img src="sprite/img01.png" alt="">
+                    <img src="sprite/img01_anime.png" alt="">
                     <span>Personagem 2</span>
                 </label>
                 <label class="character-choice">
                     <input type="radio" name="character" value="hero_img">
-                    <img src="sprite/hero_img.png" alt="">
+                    <img src="sprite/hero_img_anime.png" alt="">
                     <span>Personagem 3</span>
                 </label>
             </fieldset>
@@ -162,6 +187,11 @@
     </main>
     <canvas id="game-canvas" height="400" width="300"></canvas>
     <button id="attack-button" hidden>Bola de fogo</button>
+    <div id="platform-controls" hidden>
+        <button id="jump-button" type="button">Pular</button>
+        <button id="dodge-button" type="button">Esquivar</button>
+        <button id="defend-button" type="button">Defender</button>
+    </div>
     <script src="howler.core.js"></script>
     <script src="socket.io.js"></script>
     <script src="map.js"></script>
@@ -323,7 +353,79 @@
             const movedPlayer = keyboard[direction](player);
             socket.emit('message', movedPlayer);
         };
+        const platformKeys = {
+            left: false,
+            right: false,
+            jump: false,
+            dodge: false,
+            defend: false,
+        };
+        const sendPlatformInput = () => {
+            if (!gameStarted || gameMode !== 'boss' || bossMechanic !== 'dracula_platform') {
+                return;
+            }
+            const input = {
+                left: platformKeys.left || joystick.left(),
+                right: platformKeys.right || joystick.right(),
+                jump: platformKeys.jump || joystick.up(),
+                dodge: platformKeys.dodge,
+                defend: platformKeys.defend || joystick.down(),
+            };
+            const moving = input.left || input.right || input.jump || input.dodge;
+            player.count = moving ? Math.floor(Date.now() / 50) % 8 : 0;
+            socket.emit('platform_input', input);
+        };
+        const platformKeyActions = {
+            ArrowLeft: 'left',
+            KeyA: 'left',
+            ArrowRight: 'right',
+            KeyD: 'right',
+            ArrowUp: 'jump',
+            KeyW: 'jump',
+            ArrowDown: 'defend',
+            KeyS: 'defend',
+            ShiftLeft: 'dodge',
+            ShiftRight: 'dodge',
+        };
+        window.addEventListener('keydown', event => {
+            if (gameMode !== 'boss' || bossMechanic !== 'dracula_platform') { return; }
+            const action = platformKeyActions[event.code];
+            if (!action) { return; }
+            event.preventDefault();
+            platformKeys[action] = true;
+            sendPlatformInput();
+        });
+        window.addEventListener('keyup', event => {
+            const action = platformKeyActions[event.code];
+            if (!action) { return; }
+            platformKeys[action] = false;
+            sendPlatformInput();
+        });
+        const bindPlatformButton = (buttonId, action) => {
+            const button = document.getElementById(buttonId);
+            button.addEventListener('pointerdown', event => {
+                event.preventDefault();
+                button.setPointerCapture(event.pointerId);
+                platformKeys[action] = true;
+                sendPlatformInput();
+            });
+            const release = event => {
+                event.preventDefault();
+                platformKeys[action] = false;
+                sendPlatformInput();
+            };
+            button.addEventListener('pointerup', release);
+            button.addEventListener('pointercancel', release);
+            button.addEventListener('lostpointercapture', release);
+        };
+        bindPlatformButton('jump-button', 'jump');
+        bindPlatformButton('dodge-button', 'dodge');
+        bindPlatformButton('defend-button', 'defend');
         setInterval(() => {
+            if (gameMode === 'boss' && bossMechanic === 'dracula_platform') {
+                sendPlatformInput();
+                return;
+            }
             if (joystick.right()) { movePlayer('ArrowRight'); }
             if (joystick.up()) { movePlayer('ArrowUp'); }
             if (joystick.left()) { movePlayer('ArrowLeft'); }

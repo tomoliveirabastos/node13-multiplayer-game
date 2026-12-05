@@ -14,6 +14,7 @@ class Player{
         this.count = 0;
         this.position = 0;
         this.img = new Image();
+        this.spritePath = '';
         this.srcX = 24;
         this.srcY = 32;
         this.score = 0;
@@ -22,14 +23,43 @@ class Player{
         this.game_world = null;
     }
     render(){
-        this.check_collide();
+        if (!(gameMode === 'boss' && bossMechanic === 'dracula_platform')) {
+            this.check_collide();
+        }
         this.set_score();
-        this.img.src = playerSpritePaths[this.character] || playerSpritePaths.img01;
+        const spritePath = playerSpritePaths[this.character] || playerSpritePaths.img01;
+        if (this.spritePath !== spritePath) {
+            this.img.src = spritePath;
+            this.spritePath = spritePath;
+        }
         if(this.count > 7){ this.count = 0;}
+        const platformMode = gameMode === 'boss' && bossMechanic === 'dracula_platform';
+        const frameWidth = this.img.width / 8;
+        const frameHeight = this.img.height / 4;
         ctx.drawImage(
-            this.img, this.srcX * this.count, this.srcY * this.position, this.img.width/8, this.img.height/4,
-            this.x, this.y, this.img.width/8, this.img.height/4
+            this.img,
+            this.srcX * this.count,
+            this.srcY * this.position,
+            frameWidth,
+            frameHeight,
+            platformMode ? this.x + (this.size - frameWidth) / 2 : this.x,
+            platformMode ? this.y + this.size - frameHeight : this.y,
+            frameWidth,
+            frameHeight
         );
+        if (this.defending) {
+            ctx.beginPath();
+            ctx.strokeStyle = '#7ce8ff';
+            ctx.lineWidth = 3;
+            ctx.arc(
+                this.x + this.size / 2,
+                this.y + this.size / 2,
+                this.size,
+                0,
+                Math.PI * 2
+            );
+            ctx.stroke();
+        }
     }
     set_score(){
         ctx.font = "15px Georgia";

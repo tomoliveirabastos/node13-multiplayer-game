@@ -69,6 +69,7 @@ class Mundo{
                 chase: 'Mecânica: Perseguição',
                 summon: 'Mecânica: Invoca inimigos',
                 fireball: 'Mecânica: Bola de fogo',
+                dracula_platform: 'Dracula: pule, esquive, defenda e ataque',
             };
             ctx.fillText(mechanicLabels[bossMechanic] || '', cam.cx + 10, cam.cy + 44);
             if (bossStatus === 'won') {

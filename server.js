@@ -24,7 +24,7 @@ let enemies = [];
 let foods = [];
 let food_count = 10;
 let boss_fights = {};
-let boss_mechanics = ['chase', 'summon', 'fireball', 'run'];
+let boss_mechanics = ['chase', 'summon', 'fireball', 'run', 'dracula_platform'];
 const player_characters = ['img', 'img01', 'hero_img'];
 let player_spawn = {
     x: class_map.size * Math.floor(class_map.width / 2),
@@ -47,6 +47,67 @@ let overlaps = (x, y, size, entity) =>
 
 let overlaps_tiles = (x, y, size, tiles, tileSize) =>
     tiles.some(tile => overlaps(x, y, size, { x: tile.x, y: tile.y, size: tileSize }));
+
+let overlaps_rect = (x, y, width, height, entity) => {
+    const entityWidth = entity.width || entity.size;
+    const entityHeight = entity.height || entity.size;
+    return x < entity.x + entityWidth &&
+        x + width > entity.x &&
+        y < entity.y + entityHeight &&
+        y + height > entity.y;
+};
+
+let move_platform_entity = (entity, deltaX, deltaY, arena) => {
+    const width = entity.width || entity.size;
+    const height = entity.height || entity.size;
+
+    entity.x += deltaX;
+    for (const tile of arena.tile) {
+        if (tile.platform) { continue; }
+        const solidTile = { x: tile.x, y: tile.y, size: arena.size };
+        if (overlaps_rect(entity.x, entity.y, width, height, solidTile)) {
+            if (deltaX > 0) { entity.x = tile.x - width; }
+            if (deltaX < 0) { entity.x = tile.x + arena.size; }
+            entity.vx = 0;
+        }
+    }
+
+    entity.y += deltaY;
+    entity.grounded = false;
+    const previousBottom = entity.y - deltaY + height;
+    for (const tile of arena.tile) {
+        if (tile.platform) {
+            if (deltaY > 0 && previousBottom <= tile.y && entity.y + height >= tile.y &&
+                entity.x < tile.x + arena.size && entity.x + width > tile.x) {
+                entity.y = tile.y - height;
+                entity.grounded = true;
+                entity.vy = 0;
+            }
+            continue;
+        }
+        const solidTile = { x: tile.x, y: tile.y, size: arena.size };
+        if (!overlaps_rect(entity.x, entity.y, width, height, solidTile)) {
+            continue;
+        }
+        if (deltaY > 0) {
+            entity.y = tile.y - height;
+            entity.grounded = true;
+            entity.vy = 0;
+        } else if (deltaY < 0) {
+            entity.y = tile.y + arena.size;
+            entity.vy = 0;
+        }
+    }
+
+    entity.x = Math.max(
+        arena.size,
+        Math.min(entity.x, arena.width * arena.size - arena.size - width)
+    );
+    if (entity.y < 0) {
+        entity.y = 0;
+        entity.vy = 0;
+    }
+};
 
 let set_food_position = (food, centerY) => {
     let centerRow = Math.floor(centerY / class_map.size);
@@ -149,11 +210,102 @@ let enter_boss_run = player => {
     io.emit('other_players', get_world_players());
 }
 
+let enter_dracula_fight = player => {
+    const arena = class_map.get_dracula_arena();
+    const floorY = (arena.height - 1) * arena.size;
+    const now = Date.now();
+    const boss = {
+        x: arena.width * arena.size - arena.size * 2 - 72,
+        y: floorY - 96,
+        size: 72,
+        width: 72,
+        height: 96,
+        character: 'dracula',
+        hp: 100,
+        maxHp: 100,
+        position: 2,
+        vx: 0,
+        vy: 0,
+        grounded: true,
+        speed: 1.6,
+        patrolDirection: -1,
+        nextPatrolChangeAt: now + 1500 + Math.random() * 1500,
+        dodgeDirection: 1,
+        lastJumpAt: now,
+        dodgeUntil: 0,
+        nextDodgeAt: 0,
+    };
+
+    player.x = arena.size * 2;
+    player.y = floorY - player.size;
+    player.position = 3;
+    player.vy = 0;
+    player.grounded = true;
+    player.defending = false;
+    player.dodging = false;
+
+    const fight = {
+        mechanic: 'dracula_platform',
+        arena,
+        boss,
+        lives: 15,
+        fireballs: [],
+        enemyFireballs: [],
+        minions: [],
+        input: {
+            left: false,
+            right: false,
+            jump: false,
+            dodge: false,
+            defend: false,
+        },
+        motion: {
+            vx: 0,
+            vy: 0,
+            grounded: true,
+            facing: 1,
+            previousJump: false,
+            previousDodge: false,
+            defending: false,
+            dodgeUntil: 0,
+            invulnerableUntil: 0,
+            nextDodgeAt: 0,
+        },
+        lastAttackAt: 0,
+        lastBossAttackAt: now,
+        lastMinionSpawnAt: now,
+        status: 'fighting',
+    };
+    boss_fights[player.id] = fight;
+
+    io.to(player.id).emit('boss_start', {
+        player: {
+            x: player.x,
+            y: player.y,
+            size: player.size,
+            score: player.score,
+            position: player.position,
+        },
+        map: arena,
+        boss,
+        mechanic: fight.mechanic,
+        lives: fight.lives,
+        fireballs: fight.fireballs,
+        enemyFireballs: fight.enemyFireballs,
+        minions: fight.minions,
+    });
+    io.emit('other_players', get_world_players());
+};
+
 let enter_boss_fight = player => {
     // const mechanic = boss_mechanics[Math.floor(Math.random() * boss_mechanics.length)];
-    const mechanic = 'run'
+    const mechanic = 'dracula_platform';
     if (mechanic === 'run') {
         enter_boss_run(player);
+        return;
+    }
+    if (mechanic === 'dracula_platform') {
+        enter_dracula_fight(player);
         return;
     }
 
@@ -285,6 +437,20 @@ let attack_boss = playerId => {
     }
     fight.lastAttackAt = now;
 
+    if (fight.mechanic === 'dracula_platform') {
+        const facing = fight.motion.facing;
+        const fireballSize = 16;
+        fight.fireballs.push({
+            x: player.x + player.size / 2 - fireballSize / 2,
+            y: player.y + player.size / 2 - fireballSize / 2,
+            size: fireballSize,
+            vx: facing * 8,
+            vy: 0,
+            damage: 10,
+        });
+        return;
+    }
+
     const directions = [
         { x: 0, y: 1 },
         { x: 0, y: -1 },
@@ -308,6 +474,8 @@ let return_to_world = (player, score = 0) => {
     player.y = player_spawn.y;
     player.score = score;
     player.position = 0;
+    player.defending = false;
+    player.dodging = false;
     const worldMap = {
         size: class_map.size,
         width: class_map.width,
@@ -381,6 +549,274 @@ let update_boss_run = (playerId, player, fight) => {
     });
 }
 
+let spawn_platform_minion = (fight, boss) => {
+    const arena = fight.arena;
+    const now = Date.now();
+    const spawnToLeft = boss.position === 3;
+    const patrolDirection = Math.random() < 0.5 ? -1 : 1;
+    const size = 20;
+    const minX = arena.size;
+    const maxX = arena.width * arena.size - arena.size - size;
+    let x = spawnToLeft ? boss.x - size : boss.x + boss.width;
+    if (x < minX || x > maxX) {
+        x = spawnToLeft ? boss.x + boss.width : boss.x - size;
+    }
+    fight.minions.push({
+        x: Math.max(minX, Math.min(x, maxX)),
+        y: boss.y + boss.height - size,
+        size,
+        speed: 1.8,
+        vx: 0,
+        vy: 0,
+        grounded: false,
+        position: patrolDirection < 0 ? 2 : 3,
+        patrolDirection,
+        nextPatrolChangeAt: now + 1200 + Math.random() * 1800,
+        nextJumpAt: now + 1000 + Math.random() * 1200,
+    });
+};
+
+let lose_dracula_life = (player, fight, now) => {
+    fight.lives -= 1;
+    if (fight.lives <= 0) {
+        return_to_world(player);
+        return false;
+    }
+
+    const arena = fight.arena;
+    const floorY = (arena.height - 1) * arena.size;
+    player.x = arena.size * 2;
+    player.y = floorY - player.size;
+    player.position = 3;
+    player.vy = 0;
+    player.grounded = true;
+    player.defending = false;
+    player.dodging = false;
+    fight.motion.grounded = true;
+    fight.motion.facing = 1;
+    fight.motion.defending = false;
+    fight.motion.dodgeUntil = 0;
+    fight.motion.invulnerableUntil = now + 1500;
+    fight.motion.previousJump = fight.input.jump;
+    fight.motion.previousDodge = fight.input.dodge;
+    return true;
+};
+
+let update_dracula_fight = (playerId, player, fight) => {
+    const arena = fight.arena;
+    const boss = fight.boss;
+    const motion = fight.motion;
+    const input = fight.input;
+    const now = Date.now();
+
+    if (input.jump && !motion.previousJump && motion.grounded) {
+        player.vy = -10.5;
+        motion.grounded = false;
+    }
+    if (input.dodge && !motion.previousDodge && now >= motion.nextDodgeAt) {
+        motion.dodgeUntil = now + 260;
+        motion.invulnerableUntil = now + 420;
+        motion.nextDodgeAt = now + 900;
+    }
+    motion.previousJump = input.jump;
+    motion.previousDodge = input.dodge;
+    motion.defending = input.defend;
+    player.defending = motion.defending;
+    player.dodging = now < motion.dodgeUntil;
+
+    const playerDirection = Number(input.right) - Number(input.left);
+    if (playerDirection !== 0) {
+        motion.facing = playerDirection;
+        player.position = playerDirection < 0 ? 2 : 3;
+    }
+    const playerSpeed = player.defending ? 1.5 : 3.2;
+    const playerVelocityX = player.dodging
+        ? motion.facing * 8
+        : playerDirection * playerSpeed;
+    player.vy = Math.min((player.vy || 0) + 0.55, 11.5);
+    move_platform_entity(player, playerVelocityX, player.vy, arena);
+    motion.grounded = player.grounded;
+
+    if (now >= boss.nextPatrolChangeAt) {
+        boss.patrolDirection = Math.random() < 0.5 ? -1 : 1;
+        boss.nextPatrolChangeAt = now + 1400 + Math.random() * 2200;
+    }
+
+    const directionToPlayer = Math.sign(
+        player.x + player.size / 2 - (boss.x + boss.width / 2)
+    );
+    if (directionToPlayer !== 0) {
+        boss.position = directionToPlayer < 0 ? 2 : 3;
+    }
+
+    const incomingFireball = fight.fireballs.some(fireball =>
+        Math.abs(fireball.x + fireball.size / 2 - (boss.x + boss.width / 2)) < 150 &&
+        Math.abs(fireball.y + fireball.size / 2 - (boss.y + boss.height / 2)) < 60
+    );
+    if (incomingFireball && now >= boss.nextDodgeAt) {
+        boss.dodgeUntil = now + 320;
+        boss.dodgeDirection = Math.random() < 0.5 ? -1 : 1;
+        boss.nextDodgeAt = now + 1400;
+    }
+    const bossDodging = now < boss.dodgeUntil;
+    boss.vx = bossDodging
+        ? boss.dodgeDirection * 5
+        : boss.patrolDirection * boss.speed;
+    const bossMoveDirection = bossDodging
+        ? boss.dodgeDirection
+        : boss.patrolDirection;
+
+    const platformInPath = arena.tile.some(tile =>
+        tile.platform &&
+        tile.y < boss.y + boss.height &&
+        tile.y + arena.size > boss.y &&
+        (bossMoveDirection < 0
+            ? tile.x < boss.x + boss.width && tile.x + arena.size > boss.x - 100
+            : tile.x + arena.size > boss.x && tile.x < boss.x + boss.width + 100)
+    );
+    if (boss.grounded && now - boss.lastJumpAt >= 1800 &&
+        (platformInPath || Math.random() < 0.25)) {
+        boss.vy = -14.5;
+        boss.grounded = false;
+        boss.lastJumpAt = now;
+    }
+    boss.vy = Math.min((boss.vy || 0) + 0.55, 11.5);
+    const previousBossX = boss.x;
+    move_platform_entity(boss, boss.vx, boss.vy, arena);
+    if (boss.x === previousBossX) {
+        if (bossDodging) {
+            boss.dodgeDirection *= -1;
+        } else {
+            boss.patrolDirection *= -1;
+        }
+    }
+
+    for (const minion of fight.minions) {
+        if (now >= minion.nextPatrolChangeAt) {
+            minion.patrolDirection = Math.random() < 0.5 ? -1 : 1;
+            minion.nextPatrolChangeAt = now + 1200 + Math.random() * 1800;
+        }
+        minion.position = minion.patrolDirection < 0 ? 2 : 3;
+        minion.vx = minion.patrolDirection * minion.speed;
+        if (minion.grounded && now >= minion.nextJumpAt) {
+            minion.vy = -8;
+            minion.grounded = false;
+            minion.nextJumpAt = now + 1200 + Math.random() * 1400;
+        }
+        minion.vy = Math.min((minion.vy || 0) + 0.55, 11.5);
+        const previousMinionX = minion.x;
+        move_platform_entity(minion, minion.vx, minion.vy, arena);
+        if (minion.x === previousMinionX) {
+            minion.patrolDirection *= -1;
+        }
+    }
+
+    if (fight.minions.length < 2 && now - fight.lastMinionSpawnAt >= 6500) {
+        spawn_platform_minion(fight, boss);
+        fight.lastMinionSpawnAt = now;
+    }
+
+    const largeFireball = boss.hp <= boss.maxHp * 0.3;
+    if (now - fight.lastBossAttackAt >= (largeFireball ? 1450 : 2000)) {
+        const size = largeFireball ? 32 : 16;
+        const directionY = Math.max(
+            -2.2,
+            Math.min((player.y + player.size / 2 - (boss.y + boss.height / 2)) / 80, 2.2)
+        );
+        fight.enemyFireballs.push({
+            x: boss.position === 3 ? boss.x + boss.width : boss.x - size,
+            y: boss.y + boss.height / 2 - size / 2,
+            size,
+            vx: (boss.position === 3 ? 1 : -1) * (largeFireball ? 5.2 : 4.2),
+            vy: directionY,
+            large: largeFireball,
+        });
+        fight.lastBossAttackAt = now;
+    }
+
+    let playerProtected = motion.defending || now < motion.invulnerableUntil;
+    if (!playerProtected &&
+        (overlaps_rect(player.x, player.y, player.size, player.size, boss) ||
+            fight.minions.some(minion =>
+                overlaps_rect(player.x, player.y, player.size, player.size, minion)))) {
+        if (!lose_dracula_life(player, fight, now)) {
+            return;
+        }
+        playerProtected = true;
+    }
+
+    const arenaRight = arena.width * arena.size - arena.size;
+    const arenaBottom = arena.height * arena.size;
+    const activeEnemyFireballs = [];
+    for (const fireball of fight.enemyFireballs) {
+        fireball.x += fireball.vx;
+        fireball.y += fireball.vy;
+        if (fireball.x < arena.size || fireball.y < 0 ||
+            fireball.x + fireball.size > arenaRight || fireball.y > arenaBottom ||
+            overlaps_tiles(fireball.x, fireball.y, fireball.size, arena.tile, arena.size)) {
+            continue;
+        }
+        if (overlaps_rect(player.x, player.y, player.size, player.size, fireball)) {
+            if (!playerProtected) {
+                if (!lose_dracula_life(player, fight, now)) {
+                    return;
+                }
+                playerProtected = true;
+            }
+            continue;
+        }
+        activeEnemyFireballs.push(fireball);
+    }
+    fight.enemyFireballs = activeEnemyFireballs;
+
+    const activeFireballs = [];
+    for (const fireball of fight.fireballs) {
+        fireball.x += fireball.vx;
+        fireball.y += fireball.vy;
+        if (fireball.x < arena.size || fireball.x + fireball.size > arenaRight ||
+            fireball.y < 0 || fireball.y + fireball.size > arenaBottom ||
+            overlaps_tiles(fireball.x, fireball.y, fireball.size, arena.tile, arena.size)) {
+            continue;
+        }
+
+        const minionIndex = fight.minions.findIndex(minion =>
+            overlaps_rect(fireball.x, fireball.y, fireball.size, fireball.size, minion));
+        if (minionIndex !== -1) {
+            fight.minions.splice(minionIndex, 1);
+        } else if (overlaps_rect(fireball.x, fireball.y, fireball.size, fireball.size, boss)) {
+            boss.hp = Math.max(0, boss.hp - fireball.damage);
+            if (boss.hp === 0) {
+                fight.status = 'won';
+                io.to(playerId).emit('boss_victory', {
+                    boss,
+                    lives: fight.lives,
+                });
+                return_to_world(player, player.score + 10);
+                return;
+            }
+        } else {
+            activeFireballs.push(fireball);
+        }
+    }
+    fight.fireballs = activeFireballs;
+
+    io.to(playerId).emit('boss_state', {
+        boss,
+        mechanic: fight.mechanic,
+        lives: fight.lives,
+        fireballs: fight.fireballs,
+        enemyFireballs: fight.enemyFireballs,
+        minions: fight.minions,
+        player: {
+            x: player.x,
+            y: player.y,
+            position: player.position,
+            defending: player.defending,
+            dodging: player.dodging,
+        },
+    });
+};
+
 let update_boss_fights = () => {
     for (let [playerId, fight] of Object.entries(boss_fights)) {
         const player = class_players.all_players[playerId];
@@ -390,6 +826,10 @@ let update_boss_fights = () => {
 
         if (fight.mechanic === 'run') {
             update_boss_run(playerId, player, fight);
+            continue;
+        }
+        if (fight.mechanic === 'dracula_platform') {
+            update_dracula_fight(playerId, player, fight);
             continue;
         }
 
@@ -602,6 +1042,9 @@ io.on('connection', socket => {
         }
         e.id = socket.id;
         const fight = boss_fights[socket.id];
+        if (fight && fight.mechanic === 'dracula_platform') {
+            return;
+        }
         if (fight) {
             if (fight.mechanic === 'run') {
                 const currentPlayer = class_players.all_players[socket.id];
@@ -632,6 +1075,19 @@ io.on('connection', socket => {
         }
         class_players.set_player(e);
         socket.broadcast.emit('other_players', get_world_players());
+    });
+    socket.on('platform_input', input => {
+        const fight = boss_fights[socket.id];
+        if (!fight || fight.mechanic !== 'dracula_platform') {
+            return;
+        }
+        fight.input = {
+            left: Boolean(input && input.left),
+            right: Boolean(input && input.right),
+            jump: Boolean(input && input.jump),
+            dodge: Boolean(input && input.dodge),
+            defend: Boolean(input && input.defend),
+        };
     });
     socket.on('fireball', () => {
         attack_boss(socket.id);

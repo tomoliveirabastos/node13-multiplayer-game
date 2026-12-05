@@ -1,3 +1,10 @@
+const enemySpriteImages = {
+    enemy: new Image(),
+    dracula: new Image(),
+};
+enemySpriteImages.enemy.src = 'sprite/enemy.png';
+enemySpriteImages.dracula.src = 'sprite/dracula.png';
+
 class Enemy{
     constructor(){
         this.x = 0;
@@ -6,9 +13,27 @@ class Enemy{
     }
 
     render(){
-        let img = new Image();
-        img.src = "sprite/enemy.png";
-        ctx.drawImage(img,this.x, this.y, this.size, this.size)
+        const character = this.character === 'dracula' ? 'dracula' : 'enemy';
+        const img = enemySpriteImages[character];
+        if (!img.complete || img.naturalWidth === 0) { return; }
+        if (character === 'dracula') {
+            const frameWidth = img.width / 8;
+            const frameHeight = img.height / 4;
+            const frame = Math.floor(Date.now() / 130) % 8;
+            ctx.drawImage(
+                img,
+                frameWidth * frame,
+                frameHeight * (this.position || 0),
+                frameWidth,
+                frameHeight,
+                this.x,
+                this.y,
+                this.width || this.size,
+                this.height || this.size
+            );
+            return;
+        }
+        ctx.drawImage(img, this.x, this.y, this.size, this.size);
     }
 }
 let enemies = [];

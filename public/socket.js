@@ -35,7 +35,13 @@ socket.on('boss_start', (e)=>{
     player.size = e.player.size;
     player.score = e.player.score;
     player.position = e.player.position;
-    map.set_boss_arena(e.map);
+    player.defending = false;
+    player.dodging = false;
+    if (e.mechanic === 'dracula_platform') {
+        map.set_dracula_arena(e.map);
+    } else {
+        map.set_boss_arena(e.map);
+    }
     player.game_world = {
         max_width: e.map.width * e.map.size,
         max_height: e.map.height * e.map.size,
@@ -44,6 +50,8 @@ socket.on('boss_start', (e)=>{
     cam.cx = 0;
     cam.cy = 0;
     document.getElementById('attack-button').hidden = false;
+    document.getElementById('platform-controls').hidden =
+        e.mechanic !== 'dracula_platform';
 });
 socket.on('boss_run_start', (e)=>{
     setMusic('boss');
@@ -72,6 +80,7 @@ socket.on('boss_run_start', (e)=>{
     cam.cx = 0;
     cam.cy = bossRunScrollY;
     document.getElementById('attack-button').hidden = false;
+    document.getElementById('platform-controls').hidden = true;
 });
 socket.on('boss_run_state', (e)=>{
     if (gameMode !== 'boss_run') { return; }
@@ -94,6 +103,8 @@ socket.on('boss_state', (e)=>{
     player.x = e.player.x;
     player.y = e.player.y;
     player.position = e.player.position;
+    player.defending = Boolean(e.player.defending);
+    player.dodging = Boolean(e.player.dodging);
 });
 socket.on('boss_victory', (e)=>{
     if (!boss) { return; }
@@ -116,11 +127,14 @@ socket.on('normal_stage', (e)=>{
     bossRunFinishY = 0;
     bossRunScrollY = 0;
     bossMechanic = '';
+    document.getElementById('platform-controls').hidden = true;
     player.x = e.player.x;
     player.y = e.player.y;
     player.size = e.player.size;
     player.score = e.player.score;
     player.position = e.player.position;
+    player.defending = false;
+    player.dodging = false;
     map.configure(e.map);
     player.game_world = { max_width: e.map.width * e.map.size };
     map.request_near(player.y, socket);

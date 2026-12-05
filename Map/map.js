@@ -60,6 +60,59 @@ class Map {
         return { size: this.size, width: this.width, height, tile, no_tile };
     }
 
+    get_dracula_arena() {
+        const width = this.width + 8;
+        const height = 16;
+        const tile = [];
+        const platforms = [
+            [13, 2, 6],
+            [13, 9, 13],
+            [11, 6, 10],
+            [11, 16, 20],
+            [9, 2, 6],
+            [9, 12, 16],
+            [9, 20, width - 2],
+            [7, 7, 11],
+            [7, 17, 21],
+            [5, 3, 7],
+            [5, 13, 17],
+            [5, 20, width - 2],
+            [3, 8, 12],
+            [3, 18, 22],
+        ];
+        const platformTiles = new Set();
+
+        for (const [row, firstColumn, lastColumn] of platforms) {
+            for (let column = firstColumn; column <= lastColumn; column++) {
+                platformTiles.add(`${row}:${column}`);
+            }
+        }
+
+        for (let row = 0; row < height; row++) {
+            for (let column = 0; column < width; column++) {
+                const isPlatform = platformTiles.has(`${row}:${column}`);
+                const isSolid = column === 0 || column === width - 1 ||
+                    row === height - 1 || isPlatform;
+                if (isSolid) {
+                    tile.push({
+                        x: column * this.size,
+                        y: row * this.size,
+                        platform: isPlatform,
+                    });
+                }
+            }
+        }
+
+        return {
+            size: this.size,
+            width,
+            height,
+            tile,
+            no_tile: [],
+            background: 'sprite/castelo_dracula.png',
+        };
+    }
+
     get_boss_run_course() {
         const height = 60;
         const anchorY = this.size * 5;
