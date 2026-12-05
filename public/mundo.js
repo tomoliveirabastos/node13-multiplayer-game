@@ -4,6 +4,7 @@ class Mundo{
         map.render();
         player.render();
         if (gameMode === 'boss') {
+            bossMinions.forEach(minion => minion.render());
             if (boss) {
                 boss.render();
                 ctx.fillStyle = '#8b0000';
@@ -23,9 +24,27 @@ class Mundo{
                 );
                 ctx.fill();
             });
+            enemyFireballs.forEach(fireball => {
+                ctx.beginPath();
+                ctx.fillStyle = '#b22222';
+                ctx.arc(
+                    fireball.x + fireball.size / 2,
+                    fireball.y + fireball.size / 2,
+                    fireball.size / 2,
+                    0,
+                    Math.PI * 2
+                );
+                ctx.fill();
+            });
             ctx.fillStyle = 'black';
             ctx.font = '16px Georgia';
             ctx.fillText(`Vidas: ${bossLives}`, cam.cx + 10, cam.cy + 24);
+            const mechanicLabels = {
+                chase: 'Mecânica: Perseguição',
+                summon: 'Mecânica: Invoca inimigos',
+                fireball: 'Mecânica: Bola de fogo',
+            };
+            ctx.fillText(mechanicLabels[bossMechanic] || '', cam.cx + 10, cam.cy + 44);
             if (bossStatus === 'won') {
                 ctx.font = '30px Georgia';
                 ctx.fillText('Chefe derrotado!', cam.cx + 50, cam.cy + 200);

@@ -24,6 +24,7 @@ let enemies = [];
 let foods = [];
 let food_count = 10;
 let boss_fights = {};
+let boss_mechanics = ['chase', 'summon', 'fireball'];
 let player_spawn = {
     x: class_map.size * Math.floor(class_map.width / 2),
     y: class_map.size,
@@ -85,7 +86,7 @@ let check_collide_foods = () => {
                 io.to(player.id).emit('beep');
                 io.emit('foods', foods);
                 io.emit('other_players', get_world_players());
-                if (player.score >= 15) {
+                if (player.score >= 1) {
                     enter_boss_fight(player);
                 }
                 break;
@@ -113,6 +114,7 @@ let check_collide_enemy = () => {
 let enter_boss_fight = player => {
     const arena = class_map.get_boss_arena();
     const bossSize = 64;
+    const mechanic = boss_mechanics[Math.floor(Math.random() * boss_mechanics.length)];
 
     player.x = (arena.width * arena.size - player.size) / 2;
     player.y = (arena.height - 2) * arena.size;
@@ -123,16 +125,26 @@ let enter_boss_fight = player => {
             x: (arena.width * arena.size - bossSize) / 2,
             y: arena.size * 2,
             size: bossSize,
-            hp: 10,
-            maxHp: 10,
+            hp: 30,
+            maxHp: 30,
             speed: 0.45,
         },
+        mechanic,
         lives: 1,
         maxLives: 1,
         fireballs: [],
+        enemyFireballs: [],
+        minions: [],
         lastAttackAt: 0,
+        lastEnemyAttackAt: Date.now(),
+        lastMinionSpawnAt: Date.now(),
         status: 'fighting',
     };
+
+    const fight = boss_fights[player.id];
+    if (mechanic === 'summon') {
+        spawn_boss_minion(fight, player, arena);
+    }
 
     io.to(player.id).emit('boss_start', {
         player: {
@@ -143,11 +155,43 @@ let enter_boss_fight = player => {
             position: player.position,
         },
         map: arena,
-        boss: boss_fights[player.id].boss,
-        lives: boss_fights[player.id].lives,
-        fireballs: boss_fights[player.id].fireballs,
+        boss: fight.boss,
+        mechanic: fight.mechanic,
+        lives: fight.lives,
+        fireballs: fight.fireballs,
+        enemyFireballs: fight.enemyFireballs,
+        minions: fight.minions,
     });
     io.emit('other_players', get_world_players());
+}
+
+let spawn_boss_minion = (fight, player, arena) => {
+    let availablePositions = [];
+
+    for (let row = 1; row < arena.height - 1; row++) {
+        for (let column = 1; column < arena.width - 1; column++) {
+            let position = {
+                x: column * arena.size,
+                y: row * arena.size,
+                size: 20,
+            };
+            if (overlaps(position.x, position.y, position.size, player) ||
+                overlaps(position.x, position.y, position.size, fight.boss) ||
+                fight.minions.some(minion => overlaps(position.x, position.y, position.size, minion))) {
+                continue;
+            }
+            availablePositions.push(position);
+        }
+    }
+
+    if (availablePositions.length === 0) {
+        throw new Error('Cannot spawn boss minion: no unoccupied arena tile is available.');
+    }
+
+    let position = availablePositions[Math.floor(Math.random() * availablePositions.length)];
+    let minion = new Enemy(position.x, position.y);
+    minion.speed = fight.boss.speed + 0.15;
+    fight.minions.push(minion);
 }
 
 let spawn_enemy_near_player = player => {
@@ -260,7 +304,75 @@ let update_boss_fights = () => {
         boss.x = Math.max(class_map.size, Math.min(boss.x, arenaWidth - class_map.size - boss.size));
         boss.y = Math.max(class_map.size, Math.min(boss.y, arenaHeight - class_map.size - boss.size));
 
+        const now = Date.now();
+        if (fight.mechanic === 'summon' &&
+            fight.minions.length < 2 &&
+            now - fight.lastMinionSpawnAt >= 8000) {
+            spawn_boss_minion(fight, player, {
+                width: class_map.width,
+                height: 11,
+                size: class_map.size,
+            });
+            fight.lastMinionSpawnAt = now;
+        }
+
+        if (fight.mechanic === 'fireball' && now - fight.lastEnemyAttackAt >= 1800) {
+            const fireballSize = 16;
+            const directionX = player.x + player.size / 2 - (boss.x + boss.size / 2);
+            const directionY = player.y + player.size / 2 - (boss.y + boss.size / 2);
+            const directionLength = Math.hypot(directionX, directionY);
+            if (directionLength > 0) {
+                fight.enemyFireballs.push({
+                    x: boss.x + boss.size / 2 - fireballSize / 2,
+                    y: boss.y + boss.size / 2 - fireballSize / 2,
+                    size: fireballSize,
+                    vx: directionX / directionLength * 4.5,
+                    vy: directionY / directionLength * 4.5,
+                });
+            }
+            fight.lastEnemyAttackAt = now;
+        }
+
+        for (let minion of fight.minions) {
+            const directionX = player.x + player.size / 2 - (minion.x + minion.size / 2);
+            const directionY = player.y + player.size / 2 - (minion.y + minion.size / 2);
+            const directionLength = Math.hypot(directionX, directionY);
+            if (directionLength > 0) {
+                minion.x += directionX / directionLength * minion.speed;
+                minion.y += directionY / directionLength * minion.speed;
+            }
+            minion.x = Math.max(class_map.size, Math.min(minion.x, arenaWidth - class_map.size - minion.size));
+            minion.y = Math.max(class_map.size, Math.min(minion.y, arenaHeight - class_map.size - minion.size));
+        }
+
         if (overlaps(player.x, player.y, player.size, boss)) {
+            return_to_world(player);
+            continue;
+        }
+
+        if (fight.minions.some(minion => overlaps(player.x, player.y, player.size, minion))) {
+            return_to_world(player);
+            continue;
+        }
+
+        const activeEnemyFireballs = [];
+        let playerHitByFireball = false;
+        for (let fireball of fight.enemyFireballs) {
+            fireball.x += fireball.vx;
+            fireball.y += fireball.vy;
+            if (fireball.x < class_map.size || fireball.y < class_map.size ||
+                fireball.x + fireball.size > arenaWidth - class_map.size ||
+                fireball.y + fireball.size > arenaHeight - class_map.size) {
+                continue;
+            }
+            if (overlaps(player.x, player.y, player.size, fireball)) {
+                playerHitByFireball = true;
+                break;
+            }
+            activeEnemyFireballs.push(fireball);
+        }
+        fight.enemyFireballs = activeEnemyFireballs;
+        if (playerHitByFireball) {
             return_to_world(player);
             continue;
         }
@@ -274,7 +386,13 @@ let update_boss_fights = () => {
                 fireball.y + fireball.size > arenaHeight - class_map.size) {
                 continue;
             }
-            if (overlaps(fireball.x, fireball.y, fireball.size, boss)) {
+            const minionIndex = fight.mechanic === 'summon'
+                ? fight.minions.findIndex(minion =>
+                    overlaps(fireball.x, fireball.y, fireball.size, minion))
+                : -1;
+            if (minionIndex !== -1) {
+                fight.minions.splice(minionIndex, 1);
+            } else if (overlaps(fireball.x, fireball.y, fireball.size, boss)) {
                 boss.hp--;
                 if (boss.hp <= 0) {
                     boss.hp = 0;
@@ -295,8 +413,11 @@ let update_boss_fights = () => {
         if (fight.status === 'fighting') {
             io.to(playerId).emit('boss_state', {
                 boss,
+                mechanic: fight.mechanic,
                 lives: fight.lives,
                 fireballs: fight.fireballs,
+                enemyFireballs: fight.enemyFireballs,
+                minions: fight.minions,
                 player: {
                     x: player.x,
                     y: player.y,

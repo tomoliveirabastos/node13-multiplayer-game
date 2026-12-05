@@ -46,10 +46,18 @@
     <script src="mundo.js"></script>
     <script type="text/javascript">
 
-        let sound = new Howl({ src: ['song/song003.mp3'] });
-        sound._autoplay = true;
-        sound._loop = true;
-        sound.play();
+        let music = {
+            world: new Howl({ src: ['song/song003.mp3'], loop: true }),
+            boss: new Howl({ src: ['song/song004.mp3'], loop: true }),
+        };
+        let currentMusic = 'world';
+        music.world.play();
+        let setMusic = mode => {
+            if (currentMusic === mode) { return; }
+            music[currentMusic].stop();
+            currentMusic = mode;
+            music[currentMusic].play();
+        };
 
         let cam = {
             cx: 0,

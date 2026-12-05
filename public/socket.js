@@ -19,11 +19,15 @@ socket.on('map_config', (e)=>{
 });
 socket.on('map_chunk', (e)=>{ map.set_chunk(e); });
 socket.on('boss_start', (e)=>{
+    setMusic('boss');
     gameMode = 'boss';
     bossStatus = 'fighting';
     boss = Object.assign(new Enemy(), e.boss);
+    bossMechanic = e.mechanic;
     bossLives = e.lives;
     bossFireballs = e.fireballs;
+    enemyFireballs = e.enemyFireballs;
+    bossMinions = e.minions.map(minion => Object.assign(new Enemy(), minion));
     player.x = e.player.x;
     player.y = e.player.y;
     player.size = e.player.size;
@@ -42,8 +46,11 @@ socket.on('boss_start', (e)=>{
 socket.on('boss_state', (e)=>{
     if (gameMode !== 'boss' || !boss) { return; }
     Object.assign(boss, e.boss);
+    bossMechanic = e.mechanic;
     bossLives = e.lives;
     bossFireballs = e.fireballs;
+    enemyFireballs = e.enemyFireballs;
+    bossMinions = e.minions.map(minion => Object.assign(new Enemy(), minion));
     player.x = e.player.x;
     player.y = e.player.y;
     player.position = e.player.position;
@@ -57,11 +64,15 @@ socket.on('boss_victory', (e)=>{
     document.getElementById('attack-button').hidden = true;
 });
 socket.on('normal_stage', (e)=>{
+    setMusic('world');
     gameMode = 'world';
     bossStatus = '';
     boss = null;
     bossLives = 0;
     bossFireballs = [];
+    enemyFireballs = [];
+    bossMinions = [];
+    bossMechanic = '';
     player.x = e.player.x;
     player.y = e.player.y;
     player.size = e.player.size;
