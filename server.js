@@ -1023,7 +1023,11 @@ io.on('connection', socket => {
         io.emit('enemies', enemies);
     });
     socket.on('map_chunk_request', chunkY => {
-        if (!Number.isSafeInteger(chunkY) || Math.abs(chunkY) > 10000000) {
+        const firstRow = chunkY * class_map.chunkRows;
+        const lastPixelY = (firstRow + class_map.chunkRows - 1) * class_map.size;
+        if (!Number.isSafeInteger(chunkY) ||
+            !Number.isSafeInteger(firstRow) ||
+            !Number.isSafeInteger(lastPixelY)) {
             console.warn('Ignored invalid map chunk request:', chunkY);
             return;
         }
