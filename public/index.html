@@ -324,6 +324,73 @@
             ctx.translate(-cam.cx, -cam.cy);
         }
 
+        let renderLighting = () => {
+            const centerX = cam.cx + viewWidth / 2;
+            const centerY = cam.cy + viewHeight / 2;
+            const vignetteRadius = Math.hypot(viewWidth, viewHeight) * 0.55;
+            const darkness = gameMode === 'boss' ? 0.18 : 0.1;
+            const vignette = ctx.createRadialGradient(
+                centerX,
+                centerY,
+                0,
+                centerX,
+                centerY,
+                vignetteRadius
+            );
+            vignette.addColorStop(0, 'rgba(7, 10, 20, 0.015)');
+            vignette.addColorStop(0.65, `rgba(7, 10, 20, ${darkness * 0.35})`);
+            vignette.addColorStop(1, `rgba(7, 10, 20, ${darkness})`);
+            ctx.fillStyle = vignette;
+            ctx.fillRect(cam.cx, cam.cy, viewWidth, viewHeight);
+
+            ctx.globalCompositeOperation = 'screen';
+            const lightX = player.x + player.size / 2;
+            const lightY = player.y + player.size / 2;
+            const lightRadius = Math.max(180, Math.min(460, Math.min(viewWidth, viewHeight) * 0.65));
+            const playerLight = ctx.createRadialGradient(
+                lightX,
+                lightY,
+                0,
+                lightX,
+                lightY,
+                lightRadius
+            );
+            playerLight.addColorStop(0, 'rgba(255, 232, 184, 0.18)');
+            playerLight.addColorStop(0.32, 'rgba(255, 210, 145, 0.08)');
+            playerLight.addColorStop(1, 'rgba(255, 196, 120, 0)');
+            ctx.fillStyle = playerLight;
+            ctx.fillRect(
+                lightX - lightRadius,
+                lightY - lightRadius,
+                lightRadius * 2,
+                lightRadius * 2
+            );
+
+            if (gameMode === 'boss' && boss) {
+                const bossX = boss.x + (boss.width || boss.size) / 2;
+                const bossY = boss.y + (boss.height || boss.size) / 2;
+                const bossRadius = 300;
+                const bossLight = ctx.createRadialGradient(
+                    bossX,
+                    bossY,
+                    0,
+                    bossX,
+                    bossY,
+                    bossRadius
+                );
+                bossLight.addColorStop(0, 'rgba(255, 72, 48, 0.16)');
+                bossLight.addColorStop(0.45, 'rgba(190, 38, 48, 0.07)');
+                bossLight.addColorStop(1, 'rgba(160, 24, 32, 0)');
+                ctx.fillStyle = bossLight;
+                ctx.fillRect(
+                    bossX - bossRadius,
+                    bossY - bossRadius,
+                    bossRadius * 2,
+                    bossRadius * 2
+                );
+            }
+            ctx.globalCompositeOperation = 'source-over';
+        };
 
         let canvas = document.querySelector('#game-canvas');
         let ctx = canvas.getContext('2d');
@@ -365,6 +432,7 @@
             map.request_near(player.y, socket);
             camera();
             mundo.run();
+            renderLighting();
             window.requestAnimationFrame(loop, canvas);
             ctx.restore();
         }

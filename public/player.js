@@ -36,14 +36,18 @@ class Player{
         const platformMode = gameMode === 'boss' && bossMechanic === 'dracula_platform';
         const frameWidth = this.img.width / 8;
         const frameHeight = this.img.height / 4;
+        if (!frameWidth || !frameHeight) { return; }
+        const drawX = platformMode ? this.x + (this.size - frameWidth) / 2 : this.x;
+        const drawY = platformMode ? this.y + this.size - frameHeight : this.y;
+        this.draw_shadow(drawX + frameWidth / 2, drawY + frameHeight - 2, frameWidth);
         ctx.drawImage(
             this.img,
             this.srcX * this.count,
             this.srcY * this.position,
             frameWidth,
             frameHeight,
-            platformMode ? this.x + (this.size - frameWidth) / 2 : this.x,
-            platformMode ? this.y + this.size - frameHeight : this.y,
+            drawX,
+            drawY,
             frameWidth,
             frameHeight
         );
@@ -61,12 +65,30 @@ class Player{
             ctx.stroke();
         }
     }
+    draw_shadow(centerX, groundY, width){
+        const gradient = ctx.createRadialGradient(centerX, groundY, 1, centerX, groundY, width * 0.6);
+        gradient.addColorStop(0, 'rgba(0, 0, 0, 0.48)');
+        gradient.addColorStop(0.55, 'rgba(0, 0, 0, 0.2)');
+        gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = gradient;
+        ctx.beginPath();
+        ctx.ellipse(centerX, groundY, width * 0.52, Math.max(3, width * 0.13), 0, 0, Math.PI * 2);
+        ctx.fill();
+    }
     set_score(){
+        ctx.save();
         ctx.font = "15px Georgia";
-        ctx.fillText(`${this.name}`, this.x - 40, this.y - 20);
-
-        ctx.font = "15px Georgia";
-        ctx.fillText(`Score: ${this.score}`, this.x - 40, this.y - 5);
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(12, 9, 12, 0.85)';
+        ctx.fillStyle = '#fff1c8';
+        ctx.strokeText(this.name, this.x + this.size / 2, this.y - 20);
+        ctx.fillText(this.name, this.x + this.size / 2, this.y - 20);
+        ctx.font = "13px Georgia";
+        ctx.fillStyle = '#f2d89b';
+        ctx.strokeText(`Score: ${this.score}`, this.x + this.size / 2, this.y - 5);
+        ctx.fillText(`Score: ${this.score}`, this.x + this.size / 2, this.y - 5);
+        ctx.restore();
     }
     check_collide(){
         if(map){

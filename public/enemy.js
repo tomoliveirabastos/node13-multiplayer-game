@@ -19,6 +19,9 @@ class Enemy{
         if (character === 'dracula') {
             const frameWidth = img.width / 8;
             const frameHeight = img.height / 4;
+            const width = this.width || this.size;
+            const height = this.height || this.size;
+            this.draw_shadow(this.x + width / 2, this.y + height - 2, width);
             const frame = Math.floor(Date.now() / 130) % 8;
             ctx.drawImage(
                 img,
@@ -28,12 +31,25 @@ class Enemy{
                 frameHeight,
                 this.x,
                 this.y,
-                this.width || this.size,
-                this.height || this.size
+                width,
+                height
             );
             return;
         }
+        this.draw_shadow(this.x + this.size / 2, this.y + this.size - 2, this.size);
         ctx.drawImage(img, this.x, this.y, this.size, this.size);
+    }
+
+    draw_shadow(centerX, groundY, width) {
+        if (!width) { return; }
+        const gradient = ctx.createRadialGradient(centerX, groundY, 1, centerX, groundY, width * 0.65);
+        gradient.addColorStop(0, 'rgba(0, 0, 0, 0.5)');
+        gradient.addColorStop(0.55, 'rgba(0, 0, 0, 0.22)');
+        gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = gradient;
+        ctx.beginPath();
+        ctx.ellipse(centerX, groundY, width * 0.58, Math.max(4, width * 0.14), 0, 0, Math.PI * 2);
+        ctx.fill();
     }
 }
 let enemies = [];
