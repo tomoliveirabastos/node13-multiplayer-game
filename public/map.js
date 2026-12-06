@@ -8,6 +8,10 @@ class Map{
         this.chunks = {};
         this.requestedChunks = new Set();
         this.backgroundImage = null;
+        this.floorImage = new Image();
+        this.floorImage.src = "sprite/floor.jpg";
+        this.stoneImage = new Image();
+        this.stoneImage.src = "sprite/stone.jpg";
     }
     configure(config){
         this.size = config.size;
@@ -76,11 +80,6 @@ class Map{
     render(){
         let t = this.tile;
         let n = this.no_tile;
-        let img = new Image();
-        img.src = "sprite/floor.jpg";
-
-        let img_stone = new Image();
-        img_stone.src = "sprite/stone.jpg";
 
         if (this.backgroundImage) {
             if (this.backgroundImage.complete && this.backgroundImage.naturalWidth > 0) {
@@ -118,11 +117,11 @@ class Map{
         }
 
         for(let i = 0; i < this.tile.length; i++){
-            ctx.drawImage(img, t[i].x, t[i].y, this.size, this.size);
+            ctx.drawImage(this.floorImage, t[i].x, t[i].y, this.size, this.size);
         }
         if (!this.backgroundImage) {
             for(let i = 0; i < this.no_tile.length; i++){
-                ctx.drawImage(img_stone, n[i].x, n[i].y, this.size, this.size);
+                ctx.drawImage(this.stoneImage, n[i].x, n[i].y, this.size, this.size);
             }
         }
     }

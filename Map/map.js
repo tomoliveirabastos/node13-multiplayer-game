@@ -64,6 +64,10 @@ class Map {
         const width = this.width + 8;
         const height = 16;
         const tile = [];
+        const referenceWidth = 25;
+        const scaleColumn = column => Math.round(
+            column * (width - 1) / (referenceWidth - 1)
+        );
         const platforms = [
             [13, 2, 6],
             [13, 9, 13],
@@ -71,18 +75,21 @@ class Map {
             [11, 16, 20],
             [9, 2, 6],
             [9, 12, 16],
-            [9, 20, width - 2],
+            [9, 20, 23],
             [7, 7, 11],
             [7, 17, 21],
             [5, 3, 7],
             [5, 13, 17],
-            [5, 20, width - 2],
+            [5, 20, 23],
             [3, 8, 12],
             [3, 18, 22],
         ];
         const platformTiles = new Set();
 
-        for (const [row, firstColumn, lastColumn] of platforms) {
+        for (const [row, referenceFirstColumn, referenceLastColumn] of platforms) {
+            const firstColumn = scaleColumn(referenceFirstColumn);
+            const platformLength = referenceLastColumn - referenceFirstColumn;
+            const lastColumn = Math.min(width - 2, firstColumn + platformLength);
             for (let column = firstColumn; column <= lastColumn; column++) {
                 platformTiles.add(`${row}:${column}`);
             }
