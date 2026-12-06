@@ -298,8 +298,8 @@ let enter_dracula_fight = player => {
 };
 
 let enter_boss_fight = player => {
-    // const mechanic = boss_mechanics[Math.floor(Math.random() * boss_mechanics.length)];
-    const mechanic = 'dracula_platform';
+    const mechanic = boss_mechanics[Math.floor(Math.random() * boss_mechanics.length)];
+
     if (mechanic === 'run') {
         enter_boss_run(player);
         return;
